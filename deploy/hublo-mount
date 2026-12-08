@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+
+fail() {
+    printf 'hublo-mount: %s\n' "$*" >&2
+    exit 1
+}
+
+root=/mnt/hublo/net
+[[ $EUID -eq 0 ]] || fail "must run as root"
+[[ ${1-} == mount || ${1-} == umount ]] || fail "expected mount or umount"
+action=$1
+if [[ $action == mount ]]; then
+    [[ $# -eq 5 || $# -eq 6 ]] || fail "invalid mount arguments"
+    kind=$2 id=$3 host=$4 share=$5 credentials=${6-}
+    [[ $kind == smb || $kind == nfs ]] || fail "invalid filesystem type"
+    [[ -z $credentials || $kind == smb ]] || fail "credentials are only supported by SMB"
+    hostname_re='^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$'
+    ipv6_re='^[0-9a-fA-F:.]+$'
+    if [[ $host == *:* ]]; then
+        [[ ${#host} -le 45 && $host =~ $ipv6_re ]] || fail "invalid IPv6 host"
+        host="[$host]"
+    else
+        [[ ${#host} -le 254 && $host =~ $hostname_re ]] || fail "invalid hostname"
+    fi
+    share_re='^[a-zA-Z0-9/._ $-]+$'
+    [[ ${#share} -le 1024 && $share =~ $share_re && $share != *..* ]] || fail "invalid share"
+    if [[ $kind == smb ]]; then
+        [[ $share != */* && $share != "." && $share =~ [^[:space:]] ]] || fail "invalid SMB share"
+    else
+        [[ $share == /* && $share != */./* && $share != */. ]] || fail "invalid NFS export path"
+    fi
+else
+    [[ $# -eq 2 ]] || fail "invalid umount arguments"
+    id=$2
+fi
+[[ $id =~ ^[a-z0-9-]{1,40}$ ]] || fail "invalid share ID"
+
+for directory in /mnt /mnt/hublo "$root"; do
+    [[ -d $directory && ! -L $directory ]] || fail "invalid mount root"
+    read -r owner mode < <(stat -c '%u %a' -- "$directory")
+    [[ $owner == 0 && $((8#$mode & 8#022)) == 0 ]] || fail "mount root must be owned and writable only by root"
+done
+
+exec 9>"$root/.lock"
+flock -x 9
+target="$root/$id"
+[[ ! -L $target ]] || fail "mountpoint is a symbolic link"
+current_type=$(findmnt --noheadings --output FSTYPE --mountpoint "$target" 2>/dev/null || true)
+if [[ $action == umount ]]; then
+    if [[ -n $current_type ]]; then
+        [[ $current_type == cifs || $current_type == smb3 || $current_type == nfs || $current_type == nfs4 ]] ||
+            fail "mountpoint has an unexpected filesystem"
+        umount -- "$target"
+    fi
+    if [[ -d $target ]]; then
+        rmdir -- "$target"
+    fi
+    exit 0
+fi
+[[ -z $current_type ]] || fail "mountpoint is already in use"
+if [[ ! -e $target ]]; then
+    install -d -m 0755 -o root -g root -- "$target"
+fi
+[[ -d $target && $(stat -c %u -- "$target") == 0 ]] || fail "invalid mountpoint"
+
+temp=
+cleanup() {
+    if [[ -n $temp ]]; then
+        rm -f -- "$temp"
+    fi
+    if ! mountpoint -q -- "$target"; then
+        rmdir -- "$target" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+
+if [[ $kind == nfs ]]; then
+    timeout --kill-after=3s 35s mount -t nfs -o nosuid,nodev,noexec,hard,retry=0 -- "$host:$share" "$target"
+elif [[ -z $credentials ]]; then
+    timeout --kill-after=3s 35s mount -t cifs -o uid=hublo,gid=hublo,nosuid,nodev,noexec,guest -- "//$host/$share" "$target"
+else
+    [[ $credentials == /*/"$id.credentials" ]] || fail "invalid credentials path"
+    temp=$(mktemp "$root/.credentials.XXXXXXXXXX")
+    # Open and inspect the source as hublo. Only a bounded copy is passed to mount.cifs.
+    timeout --kill-after=1s 3s runuser -u hublo -- /bin/bash -c '
+        set -euo pipefail
+        [[ -f $1 && ! -L $1 ]]
+        exec 3< "$1"
+        [[ -f /proc/self/fd/3 && $(stat -Lc "%u %a" /proc/self/fd/3) == "$EUID 600" ]]
+        head -c 16385 <&3
+    ' _ "$credentials" > "$temp" || fail "could not read credentials"
+    [[ $(stat -c %s -- "$temp") -le 16384 ]] || fail "credentials are too large"
+    mapfile -t fields < "$temp"
+    [[ ${#fields[@]} -eq 2 && ${fields[0]} == username=* && ${fields[1]} == password=* ]] ||
+        fail "invalid credentials file"
+    timeout --kill-after=3s 35s mount -t cifs -o "uid=hublo,gid=hublo,nosuid,nodev,noexec,credentials=$temp" -- "//$host/$share" "$target"
+fi

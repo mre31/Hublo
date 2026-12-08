@@ -1,0 +1,19 @@
+[Unit]
+Description=Hublo home server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hublo
+Group=hublo
+ExecStart=/usr/local/bin/hublo
+WorkingDirectory=/var/lib/hublo
+Environment=HUBLO_CONFIG=/etc/hublo/config.toml
+Environment=SHELL=/bin/bash
+UMask=0027
+NoNewPrivileges=no
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

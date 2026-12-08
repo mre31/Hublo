@@ -1,0 +1,14 @@
+listen = "0.0.0.0:8420"
+data_dir = "/var/lib/hublo"
+
+[[locations]]
+id = "home"
+name = "Home"
+path = "/srv/hublo"
+
+[files]
+max_upload_bytes = 10737418240
+
+[mounts]
+network_root = "/mnt/hublo/net"
+mount_helper = "/usr/lib/hublo/hublo-mount"
