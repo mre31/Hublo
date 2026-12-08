@@ -18,7 +18,7 @@ export async function mockRequest<T>(
     return { ok: true, version: mockDb.systemInfo.hubloVersion } as T;
   }
   if (method === 'GET' && pathname === '/setup/status') {
-    return { needsSetup: mockDb.needsSetup } as T;
+    return { needsSetup: mockDb.needsSetup, wallpaper: mockDb.wallpapers.find((w) => w.id === mockDb.settings.wallpaper) ?? mockDb.wallpapers[0] ?? null } as T;
   }
   if (method === 'POST' && pathname === '/setup') {
     if (!mockDb.needsSetup) {

@@ -97,9 +97,9 @@ struct WallpaperRow {
     accent: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct Wallpaper {
+pub struct Wallpaper {
     id: String,
     name: String,
     url: String,
@@ -150,6 +150,20 @@ pub fn routes() -> Router<AppState> {
 
 pub fn static_routes() -> Router<AppState> {
     Router::new().route("/wallpapers/{file}", get(serve))
+}
+
+/// Active wallpaper, readable without a session so login/onboarding can show it.
+pub async fn active_wallpaper(state: &AppState) -> Result<Option<Wallpaper>> {
+    let raw: Option<String> = sqlx::query_scalar("SELECT settings FROM account WHERE id = 1")
+        .fetch_optional(&state.0.db)
+        .await?;
+    let active = raw
+        .and_then(|body| serde_json::from_str::<Settings>(&body).ok())
+        .map(|settings| settings.wallpaper);
+    let Json(all) = list(State(state.clone())).await?;
+    Ok(active
+        .and_then(|id| all.iter().find(|item| item.id == id).cloned())
+        .or_else(|| all.into_iter().next()))
 }
 
 async fn get_settings(State(state): State<AppState>) -> Result<Json<Settings>> {

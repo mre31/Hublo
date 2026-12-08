@@ -71,11 +71,15 @@ async fn info(State(state): State<AppState>) -> Result<Json<SystemInfo>> {
         .map_err(AppError::internal)?;
         let networks = Networks::new_with_refreshed_list().map_err(AppError::internal)?;
         let ips: BTreeSet<_> = networks
-            .values()
-            .flat_map(|network| network.ip_networks().iter())
+            .iter()
+            .filter(|(name, _)| !is_virtual_interface(&name.to_string_lossy()))
+            .flat_map(|(_, network)| network.ip_networks().iter())
             .map(|entry| entry.addr)
             .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+            .filter(|ip| !matches!(ip, std::net::IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfe80))
             .collect();
+        let mut ips: Vec<_> = ips.into_iter().collect();
+        ips.sort_by_key(ip_rank);
         Ok(Json(SystemInfo {
             device_name,
             hostname: System::host_name().unwrap_or_default(),
@@ -91,7 +95,7 @@ async fn info(State(state): State<AppState>) -> Result<Json<SystemInfo>> {
                 .unwrap_or_default(),
             cpu_threads: system.cpus().len(),
             memory_total: system.total_memory(),
-            local_ips: ips.into_iter().map(|ip| ip.to_string()).collect(),
+            local_ips: ips.iter().map(|ip| ip.to_string()).collect(),
             uptime_secs: System::uptime().unwrap_or_default(),
         }))
     })
@@ -205,4 +209,21 @@ async fn logs(
             .collect()
     };
     Ok(Json(serde_json::json!({"lines": lines})))
+}
+
+/// Docker bridges, veth pairs and similar never carry the address users type in a browser.
+fn is_virtual_interface(name: &str) -> bool {
+    ["docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxc"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+/// LAN (RFC 1918) IPv4 first, then other IPv4 (e.g. Tailscale 100.64/10), then IPv6.
+fn ip_rank(ip: &std::net::IpAddr) -> u8 {
+    match ip {
+        std::net::IpAddr::V4(v4) if v4.is_private() => 0,
+        std::net::IpAddr::V4(v4) if v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64 => 2,
+        std::net::IpAddr::V4(_) => 1,
+        std::net::IpAddr::V6(_) => 3,
+    }
 }

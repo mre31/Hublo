@@ -289,9 +289,11 @@ async fn verify_password(password: String, hash: String) -> Result<bool> {
 }
 
 async fn setup_status(State(state): State<AppState>) -> Result<impl IntoResponse> {
-    Ok(Json(
-        serde_json::json!({"needsSetup": needs_setup(&state).await?}),
-    ))
+    let wallpaper = crate::routes::settings::active_wallpaper(&state).await?;
+    Ok(Json(serde_json::json!({
+        "needsSetup": needs_setup(&state).await?,
+        "wallpaper": wallpaper,
+    })))
 }
 
 async fn needs_setup(state: &AppState) -> Result<bool> {

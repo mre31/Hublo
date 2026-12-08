@@ -27,7 +27,7 @@ import { WindowFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
-import { formatBytesCompact, formatUptime, getWallpaperFallbackGradient } from '../../lib/format';
+import { formatBytesCompact, formatUptime, getWallpaperFallbackGradient, greetingKey } from '../../lib/format';
 import { SettingsSubPanel } from './SettingsSubPanels';
 
 type SettingsTab = 'all' | 'account' | 'storage' | 'system' | 'troubleshoot';
@@ -372,7 +372,7 @@ export const SettingsWindow: React.FC<{
                   <div className="flex flex-col items-center">
                     <HubloLogo size={14} />
                     <span className="mt-1 text-[10px] font-semibold text-white desktop-text-shadow">
-                      {t('greeting.morning', { name: user.displayName })}
+                      {t(greetingKey(), { name: user.displayName })}
                     </span>
                   </div>
                   <div className="w-full max-w-[82%] grid grid-cols-4 gap-1.5">

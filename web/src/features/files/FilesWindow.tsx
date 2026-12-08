@@ -453,7 +453,11 @@ export const FilesWindow: React.FC = () => {
 
   const handleEject = async (locId: string) => {
     try {
-      await api.ejectDevice(locId);
+      // Files knows locations; eject needs the block device that backs it.
+      const devices = await api.storageDevices();
+      const device = devices.find((d) => d.locationId === locId);
+      if (!device) throw new Error(`No block device for location ${locId}`);
+      await api.ejectDevice(device.id);
       if (currentPath.startsWith(`/${locId}`)) {
         goTo('dir', '/home');
       }
@@ -969,7 +973,7 @@ export const FilesWindow: React.FC = () => {
               e.preventDefault();
               setContextMenu({ x: e.clientX, y: e.clientY, entry: null });
             }}
-            className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 pb-20 select-none"
+            className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 pb-28 sm:pb-28 select-none"
           >
             {/* Rubber-band selection box */}
             {rubberBand && (

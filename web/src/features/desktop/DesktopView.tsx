@@ -19,7 +19,7 @@ import { AppIconView } from '../../components/icons/AppIconView';
 import { HubloLogo } from '../../components/icons/HubloIcons';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
-import { formatBytesCompact, formatRate, formatTemp } from '../../lib/format';
+import { formatBytesCompact, formatRate, formatTemp, greetingKey } from '../../lib/format';
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -282,18 +282,7 @@ export const DesktopView: React.FC<{
     return m;
   }, [appStatuses]);
 
-  const greeting = useMemo(() => {
-    const hour = new Date().getHours();
-    const key =
-      hour >= 5 && hour < 12
-        ? 'greeting.morning'
-        : hour >= 12 && hour < 18
-          ? 'greeting.afternoon'
-          : hour >= 18 && hour < 23
-            ? 'greeting.evening'
-            : 'greeting.night';
-    return t(key, { name: user.displayName });
-  }, [t, user.displayName]);
+  const greeting = useMemo(() => t(greetingKey(), { name: user.displayName }), [t, user.displayName]);
 
   const activeWidgets = settings.widgets.slice(0, 4);
 

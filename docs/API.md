@@ -143,7 +143,7 @@ type NetworkShare = {
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/health` | | `{ ok: true, version: string }` |
-| GET | `/api/setup/status` | | `{ needsSetup: boolean }` |
+| GET | `/api/setup/status` | | `{ needsSetup: boolean; wallpaper: Wallpaper \| null }` (public: lets login/onboarding show the active wallpaper) |
 | POST | `/api/setup` | `{ language, displayName, username, password, deviceName }` | `User` (+ session cookie). `409 already_setup` if done. Password ≥ 8 chars. |
 
 ### Auth & account

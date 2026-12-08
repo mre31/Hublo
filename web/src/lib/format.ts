@@ -137,3 +137,25 @@ export function dashboardIconUrl(slug: string, ext: 'svg' | 'png' = 'svg'): stri
   const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
   return `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/${ext}/${clean}.${ext}`;
 }
+
+/** Turkish genitive for a proper noun: "Emre" → "Emre'nin", "Ayşe" → "Ayşe'nin", "Ali" → "Ali'nin", "Murat" → "Murat'ın". */
+export function turkishGenitive(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return trimmed;
+  const lower = trimmed.toLocaleLowerCase('tr');
+  const vowels = 'aeıioöuü';
+  const lastVowel = [...lower].reverse().find((ch) => vowels.includes(ch)) ?? 'e';
+  const harmony: Record<string, string> = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' };
+  const endsWithVowel = vowels.includes(lower[lower.length - 1]);
+  return `${trimmed}'${endsWithVowel ? 'n' : ''}${harmony[lastVowel]}n`;
+}
+
+export type GreetingKey = 'greeting.morning' | 'greeting.afternoon' | 'greeting.evening' | 'greeting.night';
+
+export function greetingKey(date = new Date()): GreetingKey {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'greeting.morning';
+  if (hour >= 12 && hour < 18) return 'greeting.afternoon';
+  if (hour >= 18 && hour < 23) return 'greeting.evening';
+  return 'greeting.night';
+}

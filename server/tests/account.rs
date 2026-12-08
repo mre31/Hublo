@@ -88,7 +88,9 @@ async fn app() -> (tempfile::TempDir, Router) {
 async fn account_lifecycle_and_sliding_sessions() {
     let (dir, app) = app().await;
     let status = request(&app, Method::GET, "/api/setup/status", None, None, None).await;
-    assert_eq!(json_body(status).await, json!({"needsSetup": true}));
+    let status = json_body(status).await;
+    assert_eq!(status["needsSetup"], json!(true));
+    assert_eq!(status["wallpaper"]["id"], json!("forest"));
     assert_eq!(
         request(&app, Method::GET, ME, None, None, None)
             .await

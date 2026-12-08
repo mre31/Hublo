@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { api } from '../../api/client';
 import { App, AppCreatePayload, AppIcon, Container } from '../../api/types';
@@ -57,6 +57,20 @@ export const AppFormDialog: React.FC<{
           ? { kind: 'url', value: iconValue }
           : { kind: 'letter', value: iconValue || name.slice(0, 2) };
 
+  // Plain autoFocus scrolls the form while the dialog is still animating in.
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    nameInputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // Typing a name/slug would otherwise fire one CDN request per keystroke.
+  const [shownIcon, setShownIcon] = useState<AppIcon>(previewIcon);
+  useEffect(() => {
+    const handle = window.setTimeout(() => setShownIcon(previewIcon), 350);
+    return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewIcon.kind, previewIcon.value]);
+
   const handleIconUpload = async (file: File) => {
     setUploadingIcon(true);
     try {
@@ -108,7 +122,7 @@ export const AppFormDialog: React.FC<{
     >
       <form onSubmit={handleSubmit} className="flex flex-col max-h-[80dvh]">
         <div className="px-6 pt-6 pb-4 border-b border-[var(--border)] flex items-center gap-4">
-          <AppIconView icon={previewIcon} name={name || 'App'} size={54} />
+          <AppIconView icon={shownIcon} name={name || 'App'} size={54} />
           <div>
             <h2 className="text-[20px] font-semibold text-white">
               {initial ? t('apps.editApp') : t('apps.addApp')}
@@ -124,7 +138,7 @@ export const AppFormDialog: React.FC<{
               <input
                 type="text"
                 required
-                autoFocus
+                ref={nameInputRef}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Jellyfin"

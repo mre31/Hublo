@@ -351,7 +351,7 @@ export function subscribeContainerLogs(
 export const api = {
   // Health & setup
   health: () => request<{ ok: true; version: string }>('GET', '/health', undefined, { skipAuthRedirect: true }),
-  setupStatus: () => request<{ needsSetup: boolean }>('GET', '/setup/status', undefined, { skipAuthRedirect: true }),
+  setupStatus: () => request<{ needsSetup: boolean; wallpaper: Wallpaper | null }>('GET', '/setup/status', undefined, { skipAuthRedirect: true }),
   setup: (payload: SetupPayload) => request<User>('POST', '/setup', payload, { skipAuthRedirect: true }),
 
   // Auth & account

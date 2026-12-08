@@ -313,7 +313,7 @@ export const AppsWindow: React.FC = () => {
         </div>
 
         {/* Content panel */}
-        <div className="flex-1 min-h-0 overflow-y-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-5 sm:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-5 sm:p-6 pb-28 sm:pb-28">
           {tab === 'apps' ? (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={apps.map((a) => a.id)} strategy={rectSortingStrategy}>

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -82,7 +83,7 @@ export const DialogFrame: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md`}
       role="dialog"
@@ -113,6 +114,7 @@ export const DialogFrame: React.FC<{
       >
         <X className="h-4 w-4" strokeWidth={2.2} />
       </motion.button>
-    </div>
+    </div>,
+    document.body,
   );
 };

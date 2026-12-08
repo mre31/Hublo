@@ -6,6 +6,7 @@ import { ApiError, User, Wallpaper } from '../../api/types';
 import { HubloLogo } from '../../components/icons/HubloIcons';
 import { WallpaperBackdrop } from '../../components/ui/WallpaperBackdrop';
 import { Language, translate } from '../../i18n';
+import { turkishGenitive } from '../../lib/format';
 
 export const OnboardingScreen: React.FC<{
   wallpaper?: Wallpaper | null;
@@ -42,7 +43,7 @@ export const OnboardingScreen: React.FC<{
       return;
     }
     if (!deviceName.trim()) {
-      setDeviceName(language === 'tr' ? `${displayName.trim()}'in Hublo'su` : `${displayName.trim()}'s Hublo`);
+      setDeviceName(language === 'tr' ? `${turkishGenitive(displayName)} Hublo'su` : `${displayName.trim()}'s Hublo`);
     }
     setStep(3);
   };

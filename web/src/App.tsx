@@ -84,6 +84,7 @@ export const App: React.FC = () => {
   const { data: wallpapers = [] } = useQuery({
     queryKey: ['wallpapers'],
     queryFn: api.wallpapers,
+    enabled: authenticated,
     retry: false,
   });
 
@@ -96,9 +97,14 @@ export const App: React.FC = () => {
 
   const settings = fetchedSettings ?? DEFAULT_SETTINGS;
 
+  // Signed out, only the public setup-status endpoint knows the active wallpaper.
   const activeWallpaper = useMemo(
-    () => wallpapers.find((w) => w.id === settings.wallpaper) ?? wallpapers[0] ?? null,
-    [wallpapers, settings.wallpaper],
+    () =>
+      wallpapers.find((w) => w.id === settings.wallpaper) ??
+      setupStatus?.wallpaper ??
+      wallpapers[0] ??
+      null,
+    [wallpapers, settings.wallpaper, setupStatus?.wallpaper],
   );
 
   useEffect(() => {
@@ -125,14 +131,14 @@ export const App: React.FC = () => {
   };
 
   const handleOnboardingComplete = (nextUser: User, chosenLang: Language) => {
-    qc.setQueryData(['setup-status'], { needsSetup: false });
+    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, wallpaper: prev?.wallpaper ?? null }));
     qc.setQueryData(['settings'], { ...DEFAULT_SETTINGS, language: chosenLang });
     handleAuthSuccess(nextUser);
   };
 
   const handleLoggedOut = () => {
     qc.clear();
-    qc.setQueryData(['setup-status'], { needsSetup: false });
+    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, wallpaper: prev?.wallpaper ?? null }));
     qc.invalidateQueries({ queryKey: ['wallpapers'] });
     navigate('/', { replace: true });
   };

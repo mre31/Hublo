@@ -215,6 +215,7 @@ async fn create(
     let sort_order = sqlx::query_scalar(
         "INSERT INTO apps (id, sort_order, body) SELECT ?, COALESCE(MAX(sort_order) + 1, 0), ? FROM apps RETURNING sort_order"
     ).bind(&id).bind(body).fetch_one(&state.0.db).await?;
+    spawn_check(&state, &id);
     Ok(Json(App {
         id,
         sort_order,
@@ -268,6 +269,7 @@ async fn update(
         .await?;
     if health_target(data) != health_target(&before) {
         state.0.app_status.write().await.remove(&id);
+        spawn_check(&state, &id);
     }
     Ok(Json(app))
 }
@@ -310,6 +312,21 @@ async fn order(
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Check a new or retargeted app right away instead of waiting for the next 30 s sweep.
+fn spawn_check(state: &AppState, id: &str) {
+    let (state, id) = (state.clone(), id.to_owned());
+    tokio::spawn(async move {
+        match find(&state, &id).await {
+            Ok(app) => {
+                if let Err(error) = measure(&state, app).await {
+                    tracing::warn!(?error, "app health check failed");
+                }
+            }
+            Err(error) => tracing::debug!(?error, "app vanished before its first check"),
+        }
+    });
 }
 
 fn health_target(data: &AppData) -> Option<&str> {
