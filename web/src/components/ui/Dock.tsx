@@ -1,0 +1,116 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  DockAppsIcon,
+  DockFilesIcon,
+  DockHomeIcon,
+  DockSettingsIcon,
+  DockTerminalIcon,
+  DockUsageIcon,
+} from '../icons/HubloIcons';
+import { TranslationKey, useI18n } from '../../i18n';
+
+type DockItem = {
+  id: string;
+  labelKey: TranslationKey;
+  to: string;
+  match: (pathname: string) => boolean;
+  Icon: React.FC<{ size?: number; className?: string }>;
+};
+
+const DOCK_ITEMS: DockItem[] = [
+  {
+    id: 'home',
+    labelKey: 'dock.home',
+    to: '/',
+    match: (p) => p === '/',
+    Icon: DockHomeIcon,
+  },
+  {
+    id: 'files',
+    labelKey: 'dock.files',
+    to: '/files',
+    match: (p) => p.startsWith('/files'),
+    Icon: DockFilesIcon,
+  },
+  {
+    id: 'apps',
+    labelKey: 'dock.apps',
+    to: '/apps',
+    match: (p) => p.startsWith('/apps'),
+    Icon: DockAppsIcon,
+  },
+  {
+    id: 'terminal',
+    labelKey: 'dock.terminal',
+    to: '/terminal',
+    match: (p) => p.startsWith('/terminal'),
+    Icon: DockTerminalIcon,
+  },
+  {
+    id: 'settings',
+    labelKey: 'dock.settings',
+    to: '/settings',
+    match: (p) => p.startsWith('/settings'),
+    Icon: DockSettingsIcon,
+  },
+  {
+    id: 'usage',
+    labelKey: 'dock.liveUsage',
+    to: '/live-usage',
+    match: (p) => p.startsWith('/live-usage'),
+    Icon: DockUsageIcon,
+  },
+];
+
+export const Dock: React.FC = () => {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { t } = useI18n();
+
+  return (
+    <nav
+      aria-label="Dock"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)]"
+    >
+      <div className="hublo-dock flex items-center gap-2 sm:gap-2.5 px-2.5 py-2 rounded-[22px] overflow-x-auto no-scrollbar">
+        {DOCK_ITEMS.map(({ id, labelKey, to, match, Icon }) => {
+          const active = match(pathname);
+          const label = t(labelKey);
+          return (
+            <div key={id} className="relative group flex flex-col items-center shrink-0">
+              {/* Tooltip */}
+              <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-medium text-white/95 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 border border-white/10 shadow-lg hidden sm:block">
+                {label}
+              </div>
+
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.12, y: -4 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={() => navigate(to)}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                className="relative flex items-center justify-center rounded-[15px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <Icon className="w-[44px] h-[44px] sm:w-[54px] sm:h-[54px] drop-shadow-[0_6px_14px_rgba(0,0,0,0.42)]" />
+              </motion.button>
+
+              {/* Active indicator bar */}
+              <div className="h-[4px] mt-1 flex items-center justify-center">
+                {active && (
+                  <motion.span
+                    layoutId="dock-active-indicator"
+                    className="block h-[3px] w-4 rounded-full bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.65)]"
+                  />
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </nav>
+  );
+};

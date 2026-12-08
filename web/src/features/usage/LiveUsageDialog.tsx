@@ -1,0 +1,286 @@
+import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Box, MoreHorizontal, RotateCw, Square, TerminalSquare } from 'lucide-react';
+import { api } from '../../api/client';
+import { ApiError } from '../../api/types';
+import { AppIconView } from '../../components/icons/AppIconView';
+import { DialogFrame } from '../../components/ui/WindowFrame';
+import { useToast } from '../../components/ui/toastContext';
+import { useLiveUsage } from '../../hooks/useUsageStream';
+import { useI18n } from '../../i18n';
+import { formatBytesCompact } from '../../lib/format';
+import { ContainerLogsDrawer } from '../apps/ContainerLogsDrawer';
+
+type MetricTab = 'cpu' | 'memory' | 'storage' | 'gpu';
+
+export const LiveUsageDialog: React.FC = () => {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { t } = useI18n();
+  const { pushToast } = useToast();
+  const usage = useLiveUsage();
+
+  const [activeTab, setActiveTab] = useState<MetricTab>('cpu');
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [logsTarget, setLogsTarget] = useState<{ id: string; name: string } | null>(null);
+
+  const { data: apps = [] } = useQuery({ queryKey: ['apps'], queryFn: api.apps });
+  const { data: stats = [], error: statsError } = useQuery({
+    queryKey: ['docker-stats'],
+    queryFn: api.dockerStats,
+    refetchInterval: 2500,
+    retry: false,
+  });
+
+  const dockerUnavailable =
+    statsError instanceof ApiError && statsError.code === 'docker_unavailable';
+
+  const appByContainer = useMemo(() => {
+    const m = new Map<string, (typeof apps)[number]>();
+    for (const a of apps) {
+      if (a.containerId) m.set(a.containerId, a);
+    }
+    return m;
+  }, [apps]);
+
+  const cpuPct = usage ? Math.round(usage.cpu.percent) : 0;
+  const memUsed = usage?.memory.used ?? 0;
+  const memTotal = usage?.memory.total ?? 1;
+  const memPct = Math.min(100, Math.round((memUsed / memTotal) * 100));
+  const storageUsed = usage?.storage.used ?? 0;
+  const storageTotal = usage?.storage.total ?? 1;
+  const storagePct = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
+  const gpu = usage?.gpu ?? null;
+
+  const sortedStats = useMemo(() => {
+    const copy = [...stats];
+    if (activeTab === 'memory') {
+      copy.sort((a, b) => b.memoryUsed - a.memoryUsed);
+    } else {
+      copy.sort((a, b) => b.cpuPercent - a.cpuPercent);
+    }
+    return copy;
+  }, [stats, activeTab]);
+
+  const runAction = async (id: string, action: 'restart' | 'stop') => {
+    setMenuOpenId(null);
+    try {
+      await api.dockerContainerAction(id, action);
+      qc.invalidateQueries({ queryKey: ['docker-stats'] });
+      qc.invalidateQueries({ queryKey: ['docker-containers'] });
+    } catch {
+      pushToast({ kind: 'error', title: t('common.error') });
+    }
+  };
+
+  return (
+    <>
+      <DialogFrame
+        onClose={() => navigate('/')}
+        maxWidthClass="max-w-[860px]"
+        zIndexClass="z-50"
+        ariaLabel={t('usage.title')}
+      >
+        <div className="p-5 sm:p-6 flex flex-col max-h-[80dvh]" onClick={() => setMenuOpenId(null)}>
+          {/* Title */}
+          <div className="flex items-center justify-between mb-5">
+            <h1 className="text-[22px] font-semibold tracking-tight text-white">{t('usage.title')}</h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11.5px] text-white/70">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)] animate-pulse" />
+              {t('usage.live')}
+            </span>
+          </div>
+
+          {/* 4 Stat Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <StatCard
+              active={activeTab === 'cpu'}
+              onClick={() => setActiveTab('cpu')}
+              label={t('widget.cpu')}
+              value={`${cpuPct}%`}
+              subline={t('widget.threads', { count: usage?.cpu.threads ?? 0 })}
+              percent={cpuPct}
+            />
+            <StatCard
+              active={activeTab === 'memory'}
+              onClick={() => setActiveTab('memory')}
+              label={t('widget.memory')}
+              value={formatBytesCompact(memUsed)}
+              subline={t('widget.left', { value: formatBytesCompact(Math.max(0, memTotal - memUsed)) })}
+              percent={memPct}
+            />
+            <StatCard
+              active={activeTab === 'storage'}
+              onClick={() => setActiveTab('storage')}
+              label={t('widget.storage')}
+              value={formatBytesCompact(storageUsed)}
+              subline={t('widget.left', { value: formatBytesCompact(Math.max(0, storageTotal - storageUsed)) })}
+              percent={storagePct}
+            />
+            <StatCard
+              active={activeTab === 'gpu'}
+              onClick={() => setActiveTab('gpu')}
+              label={t('widget.gpu')}
+              value={gpu ? `${Math.round(gpu.percent)}%` : '—'}
+              subline={
+                gpu
+                  ? gpu.memoryUsed != null
+                    ? `${formatBytesCompact(gpu.memoryUsed)} ${t('usage.memoryUsage').toLowerCase()}`
+                    : gpu.name
+                  : t('widget.gpuUnavailable')
+              }
+              percent={gpu ? gpu.percent : 0}
+            />
+          </div>
+
+          {/* Per-container usage list */}
+          <div className="mt-4 flex-1 min-h-0 overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.05]">
+            {dockerUnavailable ? (
+              <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                {t('apps.dockerUnavailable')}
+              </div>
+            ) : sortedStats.length === 0 ? (
+              <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                {t('usage.noContainers')}
+              </div>
+            ) : (
+              sortedStats.map((c) => {
+                const linkedApp = appByContainer.get(c.name);
+                const pct =
+                  activeTab === 'memory'
+                    ? Math.min(100, Math.round((c.memoryUsed / Math.max(1, memTotal)) * 100))
+                    : activeTab === 'gpu'
+                      ? 0
+                      : Math.min(100, Math.round(c.cpuPercent));
+
+                const metricDisplay =
+                  activeTab === 'memory'
+                    ? formatBytesCompact(c.memoryUsed)
+                    : activeTab === 'gpu'
+                      ? t('usage.notUsingGpu')
+                      : `${c.cpuPercent.toFixed(1)}%`;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="relative flex items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {linkedApp ? (
+                        <AppIconView icon={linkedApp.icon} name={linkedApp.name} size={26} />
+                      ) : (
+                        <div className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/10 text-white/75">
+                          <Box className="h-3.5 w-3.5" />
+                        </div>
+                      )}
+                      <span className="text-[14px] font-medium text-white/92 truncate">
+                        {linkedApp?.name ?? c.name}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      {activeTab !== 'gpu' && (
+                        <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+                            style={{ width: `${Math.max(2, pct)}%` }}
+                          />
+                        </div>
+                      )}
+                      <span className="min-w-[78px] text-right text-[13px] text-[var(--text-2)] tabular-nums">
+                        {metricDisplay}
+                      </span>
+                      <div className="relative" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setMenuOpenId((prev) => (prev === c.id ? null : c.id))}
+                          aria-label="Actions"
+                          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10 text-white/50 hover:text-white cursor-pointer"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                        {menuOpenId === c.id && (
+                          <div className="hublo-popover absolute right-0 top-8 z-30 w-44 rounded-2xl p-1.5 text-[13px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                setLogsTarget({ id: c.id, name: c.name });
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
+                            >
+                              <TerminalSquare className="h-3.5 w-3.5" />
+                              {t('usage.viewLogs')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => runAction(c.id, 'restart')}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
+                            >
+                              <RotateCw className="h-3.5 w-3.5" />
+                              {t('usage.restartContainer')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => runAction(c.id, 'stop')}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-[#ff7b72] hover:bg-[var(--danger-soft)] cursor-pointer"
+                            >
+                              <Square className="h-3.5 w-3.5" />
+                              {t('usage.stopContainer')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </DialogFrame>
+
+      {logsTarget && (
+        <ContainerLogsDrawer
+          containerId={logsTarget.id}
+          containerName={logsTarget.name}
+          onClose={() => setLogsTarget(null)}
+        />
+      )}
+    </>
+  );
+};
+
+const StatCard: React.FC<{
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  value: string;
+  subline: string;
+  percent: number;
+}> = ({ active, onClick, label, value, subline, percent }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`rounded-[18px] p-4 text-left border transition-all cursor-pointer flex flex-col justify-between min-h-[128px] ${
+      active
+        ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+        : 'bg-[var(--surface-1)] hover:bg-white/[0.06] border-[var(--border)]'
+    }`}
+  >
+    <div className="text-[12.5px] font-medium text-[var(--text-2)]">{label}</div>
+    <div className="mt-1.5 text-[26px] leading-tight font-semibold tracking-tight text-white tabular-nums">
+      {value}
+    </div>
+    <div className="mt-3">
+      <div className="text-[11.5px] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
+      <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+        <div
+          className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+          style={{ width: `${Math.max(2, Math.min(100, percent))}%` }}
+        />
+      </div>
+    </div>
+  </button>
+);

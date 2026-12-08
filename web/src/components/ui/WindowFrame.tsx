@@ -1,0 +1,118 @@
+import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { X } from 'lucide-react';
+import { useI18n } from '../../i18n';
+
+export const WindowFrame: React.FC<{
+  onClose: () => void;
+  children: React.ReactNode;
+  className?: string;
+  ariaLabel?: string;
+}> = ({ onClose, children, className = '', ariaLabel }) => {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-30 flex justify-center items-end md:items-start md:pt-[52px] pointer-events-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+    >
+      {/* Click outside closes window */}
+      <div
+        className="fixed inset-0 pointer-events-auto"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <motion.div
+        initial={{ opacity: 0, y: 26, scale: 0.965 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
+        className={`hublo-window pointer-events-auto relative flex flex-col w-full h-[100dvh] md:w-[92vw] md:max-w-[1400px] md:h-[calc(100dvh-52px)] rounded-t-[28px] md:rounded-t-[38px] md:rounded-b-none border-b-0 overflow-hidden ${className}`}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          title={t('common.close')}
+          aria-label={t('common.close')}
+          className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.12] hover:bg-white/[0.22] text-white/80 hover:text-white transition-colors cursor-pointer"
+        >
+          <X className="h-4 w-4" strokeWidth={2.2} />
+        </button>
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+export const DialogFrame: React.FC<{
+  onClose: () => void;
+  children: React.ReactNode;
+  maxWidthClass?: string;
+  ariaLabel?: string;
+  zIndexClass?: string;
+}> = ({
+  onClose,
+  children,
+  maxWidthClass = 'max-w-[860px]',
+  ariaLabel,
+  zIndexClass = 'z-50',
+}) => {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 16 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 12 }}
+        transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+        onClick={(e) => e.stopPropagation()}
+        className={`hublo-dialog w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
+      >
+        {children}
+      </motion.div>
+      <motion.button
+        type="button"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={{ delay: 0.04 }}
+        onClick={onClose}
+        title={t('common.close')}
+        aria-label={t('common.close')}
+        className="mt-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.14] hover:bg-white/[0.24] text-white/85 hover:text-white backdrop-blur-xl border border-white/10 transition-colors cursor-pointer shadow-lg"
+      >
+        <X className="h-4 w-4" strokeWidth={2.2} />
+      </motion.button>
+    </div>
+  );
+};

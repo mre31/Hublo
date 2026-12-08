@@ -1,0 +1,238 @@
+export type ApiErrorCode =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'invalid_input'
+  | 'conflict'
+  | 'already_setup'
+  | 'docker_unavailable'
+  | 'unsupported'
+  | 'internal'
+  | string;
+
+export type ApiErrorPayload = {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+  };
+};
+
+export class ApiError extends Error {
+  status: number;
+  code: ApiErrorCode;
+
+  constructor(status: number, code: ApiErrorCode, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export type User = {
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+};
+
+export type SystemInfo = {
+  deviceName: string;
+  hostname: string;
+  os: string;
+  kernel: string;
+  hubloVersion: string;
+  cpuModel: string;
+  cpuThreads: number;
+  memoryTotal: number;
+  localIps: string[];
+  uptimeSecs: number;
+};
+
+export type Usage = {
+  ts: string;
+  cpu: {
+    percent: number;
+    threads: number;
+    temperatureC: number | null;
+  };
+  memory: {
+    used: number;
+    total: number;
+  };
+  storage: {
+    used: number;
+    total: number;
+  };
+  network: {
+    rxBytesPerSec: number;
+    txBytesPerSec: number;
+  };
+  gpu: null | {
+    name: string;
+    percent: number;
+    memoryUsed: number | null;
+    memoryTotal: number | null;
+  };
+};
+
+export type WidgetId =
+  | 'cpu'
+  | 'memory'
+  | 'storage'
+  | 'network'
+  | 'clock'
+  | 'apps-status';
+
+export type Settings = {
+  language: 'tr' | 'en';
+  wallpaper: string;
+  widgets: WidgetId[];
+  fontScale: 1 | 1.125 | 1.25;
+  highContrast: boolean;
+  temperatureUnit: 'c' | 'f';
+};
+
+export type Wallpaper = {
+  id: string;
+  name: string;
+  url: string;
+  thumbUrl: string;
+  accent: string;
+  builtin: boolean;
+};
+
+export type AppIcon =
+  | { kind: 'url'; value: string }
+  | { kind: 'upload'; value: string }
+  | { kind: 'dashboard'; value: string }
+  | { kind: 'letter'; value: string };
+
+export type App = {
+  id: string;
+  name: string;
+  url: string;
+  icon: AppIcon;
+  category: string | null;
+  description: string | null;
+  sortOrder: number;
+  healthCheck: boolean;
+  healthUrl: string | null;
+  containerId: string | null;
+  createdAt: string;
+};
+
+export type AppCreatePayload = Omit<App, 'id' | 'sortOrder' | 'createdAt'>;
+export type AppUpdatePayload = Partial<AppCreatePayload>;
+
+export type AppStatus = {
+  id: string;
+  status: 'up' | 'down' | 'unknown';
+  latencyMs: number | null;
+  httpStatus: number | null;
+  checkedAt: string | null;
+};
+
+export type ContainerPort = {
+  private: number;
+  public: number | null;
+  protocol: 'tcp' | 'udp';
+};
+
+export type Container = {
+  id: string;
+  name: string;
+  image: string;
+  state: 'running' | 'exited' | 'paused' | 'restarting' | 'created' | 'dead';
+  status: string;
+  ports: ContainerPort[];
+  createdAt: string;
+};
+
+export type ContainerStats = {
+  id: string;
+  name: string;
+  cpuPercent: number;
+  memoryUsed: number;
+  memoryLimit: number;
+};
+
+export type DockerStatus = {
+  available: boolean;
+  version: string | null;
+  error: string | null;
+};
+
+export type Location = {
+  id: string;
+  name: string;
+  kind: 'home' | 'external' | 'network';
+  path: string;
+  total: number | null;
+  used: number | null;
+  ejectable: boolean;
+};
+
+export type FileEntry = {
+  name: string;
+  path: string;
+  kind: 'dir' | 'file';
+  size: number;
+  modified: string;
+  mime: string | null;
+  hasThumbnail: boolean;
+  childCount: number | null;
+};
+
+export type FileListResponse = {
+  path: string;
+  entries: FileEntry[];
+};
+
+export type TrashItem = {
+  id: string;
+  name: string;
+  originalPath: string;
+  kind: 'dir' | 'file';
+  size: number;
+  deletedAt: string;
+};
+
+export type BlockDevice = {
+  id: string;
+  devPath: string;
+  label: string | null;
+  model: string | null;
+  fsType: string | null;
+  size: number;
+  mountpoint: string | null;
+  removable: boolean;
+  locationId: string | null;
+};
+
+export type NetworkShare = {
+  id: string;
+  name: string;
+  kind: 'smb' | 'nfs';
+  host: string;
+  share: string;
+  username: string | null;
+  mounted: boolean;
+  locationId: string | null;
+};
+
+export type NetworkShareCreatePayload = {
+  name: string;
+  kind: 'smb' | 'nfs';
+  host: string;
+  share: string;
+  username?: string | null;
+  password?: string | null;
+};
+
+export type SetupPayload = {
+  language: 'tr' | 'en';
+  displayName: string;
+  username: string;
+  password: string;
+  deviceName: string;
+};

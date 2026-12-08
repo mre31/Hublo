@@ -1,0 +1,448 @@
+import {
+  ApiError,
+  ApiErrorPayload,
+  App,
+  AppCreatePayload,
+  AppStatus,
+  AppUpdatePayload,
+  BlockDevice,
+  Container,
+  ContainerStats,
+  DockerStatus,
+  FileEntry,
+  FileListResponse,
+  Location,
+  NetworkShare,
+  NetworkShareCreatePayload,
+  Settings,
+  SetupPayload,
+  SystemInfo,
+  TrashItem,
+  Usage,
+  User,
+  Wallpaper,
+} from './types';
+import {
+  getMockFileRawUrl,
+  getMockFileText,
+  getMockThumbnailUrl,
+  mockRequest,
+  mockUploadFiles,
+} from './mock';
+import { mockDb } from './mock/store';
+
+export const IS_MOCK = import.meta.env.VITE_MOCK === '1';
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  opts?: { skipAuthRedirect?: boolean },
+): Promise<T> {
+  if (IS_MOCK) {
+    try {
+      return await mockRequest<T>(method, path, body);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && !opts?.skipAuthRedirect) {
+        unauthorizedHandler?.();
+      }
+      throw err;
+    }
+  }
+
+  const headers: Record<string, string> = {};
+  if (MUTATING.has(method.toUpperCase())) {
+    headers['X-Hublo'] = '1';
+  }
+
+  let fetchBody: BodyInit | undefined;
+  if (body instanceof FormData) {
+    fetchBody = body;
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    fetchBody = JSON.stringify(body);
+  }
+
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: 'include',
+    headers,
+    body: fetchBody,
+  });
+
+  if (res.status === 401 && !opts?.skipAuthRedirect) {
+    unauthorizedHandler?.();
+  }
+
+  if (res.status === 204 || res.status === 202) {
+    return undefined as T;
+  }
+
+  if (!res.ok) {
+    let code = 'internal';
+    let message = res.statusText || 'Request failed';
+    try {
+      const data = (await res.json()) as Partial<ApiErrorPayload>;
+      if (data.error) {
+        code = data.error.code || code;
+        message = data.error.message || message;
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(res.status, code, message);
+  }
+
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) {
+    return (await res.json()) as T;
+  }
+  return (await res.text()) as unknown as T;
+}
+
+export function uploadFilesWithProgress(
+  dirPath: string,
+  files: File[],
+  onProgress?: (percent: number) => void,
+): Promise<FileEntry[]> {
+  if (IS_MOCK) {
+    return mockUploadFiles(dirPath, files, onProgress);
+  }
+
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    for (const f of files) {
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath;
+      fd.append('file', f, rel || f.name);
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/files/upload?path=${encodeURIComponent(dirPath)}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-Hublo', '1');
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status === 401) {
+        unauthorizedHandler?.();
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText) as FileEntry[]);
+        } catch {
+          resolve([]);
+        }
+      } else {
+        let code = 'internal';
+        let message = 'Upload failed';
+        try {
+          const parsed = JSON.parse(xhr.responseText) as Partial<ApiErrorPayload>;
+          if (parsed.error) {
+            code = parsed.error.code;
+            message = parsed.error.message;
+          }
+        } catch {
+          // ignore
+        }
+        reject(new ApiError(xhr.status, code, message));
+      }
+    };
+
+    xhr.onerror = () => reject(new ApiError(0, 'internal', 'Network error during upload'));
+    xhr.send(fd);
+  });
+}
+
+export function getFileRawUrl(path: string, download = false): string {
+  if (IS_MOCK) {
+    return getMockFileRawUrl(path) || '#';
+  }
+  return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}`;
+}
+
+export function getFileThumbnailUrl(path: string, size = 256): string | null {
+  if (IS_MOCK) {
+    return getMockThumbnailUrl(path);
+  }
+  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}`;
+}
+
+export function getFilesZipUrl(paths: string[]): string {
+  const qs = paths.map((p) => `paths=${encodeURIComponent(p)}`).join('&');
+  return `/api/files/zip?${qs}`;
+}
+
+export async function fetchFileText(path: string): Promise<string> {
+  if (IS_MOCK) {
+    return getMockFileText(path);
+  }
+  const res = await fetch(getFileRawUrl(path, false), { credentials: 'include' });
+  if (!res.ok) throw new ApiError(res.status, 'internal', 'Could not read file');
+  return await res.text();
+}
+
+export function triggerFileDownload(path: string, filename: string) {
+  if (IS_MOCK) {
+    const text = getMockFileText(path);
+    const blob = new Blob([text], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = getFileRawUrl(path, true);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export function triggerZipDownload(paths: string[]) {
+  if (IS_MOCK) {
+    const manifest = `Hublo Mock ZIP Manifest\nFiles:\n${paths.join('\n')}\n`;
+    const blob = new Blob([manifest], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hublo-files.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  window.location.href = getFilesZipUrl(paths);
+}
+
+export function buildWsUrl(apiPath: string): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/api${apiPath}`;
+}
+
+export function connectReconnectingWs(
+  apiPath: string,
+  handlers: {
+    onOpen?: () => void;
+    onClose?: () => void;
+    onMessage: (ev: MessageEvent) => void;
+    binaryType?: BinaryType;
+  },
+): { close: () => void; send: (data: string) => void } {
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let attempt = 0;
+
+  const connect = () => {
+    if (closed) return;
+    ws = new WebSocket(buildWsUrl(apiPath));
+    if (handlers.binaryType) ws.binaryType = handlers.binaryType;
+
+    ws.onopen = () => {
+      attempt = 0;
+      handlers.onOpen?.();
+    };
+    ws.onmessage = handlers.onMessage;
+    ws.onclose = () => {
+      handlers.onClose?.();
+      if (!closed) {
+        const wait = Math.min(8000, 800 * Math.pow(1.6, attempt++));
+        timer = setTimeout(connect, wait);
+      }
+    };
+    ws.onerror = () => {
+      ws?.close();
+    };
+  };
+
+  connect();
+
+  return {
+    close: () => {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      ws?.close();
+    },
+    send: (data: string) => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(data);
+      }
+    },
+  };
+}
+
+export function subscribeUsageStream(onUsage: (usage: Usage) => void): () => void {
+  if (IS_MOCK) {
+    onUsage(mockDb.getUsage());
+    const id = setInterval(() => {
+      if (mockDb.loggedIn) {
+        onUsage(mockDb.getUsage());
+      }
+    }, 2000);
+    return () => clearInterval(id);
+  }
+
+  const conn = connectReconnectingWs('/system/usage/stream', {
+    onMessage: (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.data)) as Usage;
+        onUsage(parsed);
+      } catch {
+        // ignore malformed frame
+      }
+    },
+  });
+  return () => conn.close();
+}
+
+export function subscribeContainerLogs(
+  containerId: string,
+  onLine: (line: string) => void,
+  onStatus?: (connected: boolean) => void,
+): () => void {
+  if (IS_MOCK) {
+    onStatus?.(true);
+    const c = mockDb.containers.find((x) => x.id === containerId || x.name === containerId);
+    const name = c?.name ?? containerId;
+    const initial = [
+      `${new Date(Date.now() - 45000).toISOString()} [${name}] INFO  Service initialized cleanly`,
+      `${new Date(Date.now() - 32000).toISOString()} [${name}] INFO  Listening on configured port(s)`,
+      `${new Date(Date.now() - 18000).toISOString()} [${name}] INFO  Healthcheck passed (200 OK)`,
+      `${new Date(Date.now() - 4000).toISOString()} [${name}] INFO  Worker pool ready (4 threads)`,
+    ];
+    initial.forEach(onLine);
+    let n = 1;
+    const id = setInterval(() => {
+      onLine(`${new Date().toISOString()} [${name}] DEBUG Heartbeat #${n++} — latency ${(4 + Math.random() * 11).toFixed(1)}ms`);
+    }, 2600);
+    return () => {
+      clearInterval(id);
+      onStatus?.(false);
+    };
+  }
+
+  const conn = connectReconnectingWs(`/docker/containers/${encodeURIComponent(containerId)}/logs?tail=200`, {
+    onOpen: () => onStatus?.(true),
+    onClose: () => onStatus?.(false),
+    onMessage: (ev) => onLine(String(ev.data)),
+  });
+  return () => conn.close();
+}
+
+export const api = {
+  // Health & setup
+  health: () => request<{ ok: true; version: string }>('GET', '/health', undefined, { skipAuthRedirect: true }),
+  setupStatus: () => request<{ needsSetup: boolean }>('GET', '/setup/status', undefined, { skipAuthRedirect: true }),
+  setup: (payload: SetupPayload) => request<User>('POST', '/setup', payload, { skipAuthRedirect: true }),
+
+  // Auth & account
+  login: (username: string, password: string) =>
+    request<User>('POST', '/auth/login', { username, password }, { skipAuthRedirect: true }),
+  logout: () => request<void>('POST', '/auth/logout'),
+  me: () => request<User>('GET', '/auth/me', undefined, { skipAuthRedirect: true }),
+  updateAccount: (payload: { displayName?: string }) => request<User>('PATCH', '/account', payload),
+  changePassword: (current: string, nextPassword: string) =>
+    request<void>('POST', '/account/password', { current, new: nextPassword }),
+  uploadAvatar: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<User>('POST', '/account/avatar', fd);
+  },
+
+  // System
+  systemInfo: () => request<SystemInfo>('GET', '/system/info'),
+  updateDeviceName: (deviceName: string) => request<SystemInfo>('PATCH', '/system/device', { deviceName }),
+  systemUsage: () => request<Usage>('GET', '/system/usage'),
+  restartSystem: () => request<void>('POST', '/system/restart'),
+  shutdownSystem: () => request<void>('POST', '/system/shutdown'),
+  systemLogs: (lines = 200) => request<{ lines: string[] }>('GET', `/system/logs?lines=${lines}`),
+
+  // Settings & wallpapers
+  settings: () => request<Settings>('GET', '/settings'),
+  updateSettings: (patch: Partial<Settings>) => request<Settings>('PATCH', '/settings', patch),
+  wallpapers: () => request<Wallpaper[]>('GET', '/wallpapers', undefined, { skipAuthRedirect: true }),
+  uploadWallpaper: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<Wallpaper>('POST', '/wallpapers', fd);
+  },
+  deleteWallpaper: (id: string) => request<void>('DELETE', `/wallpapers/${encodeURIComponent(id)}`),
+
+  // Apps
+  apps: () => request<App[]>('GET', '/apps'),
+  createApp: (payload: AppCreatePayload) => request<App>('POST', '/apps', payload),
+  updateApp: (id: string, payload: AppUpdatePayload) =>
+    request<App>('PATCH', `/apps/${encodeURIComponent(id)}`, payload),
+  deleteApp: (id: string) => request<void>('DELETE', `/apps/${encodeURIComponent(id)}`),
+  reorderApps: (ids: string[]) => request<void>('PUT', '/apps/order', { ids }),
+  appsStatus: () => request<AppStatus[]>('GET', '/apps/status'),
+  checkAppStatus: (id: string) => request<AppStatus>('POST', `/apps/${encodeURIComponent(id)}/check`),
+  uploadAppIcon: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<{ url: string }>('POST', '/apps/icons', fd);
+  },
+
+  // Docker
+  dockerStatus: () => request<DockerStatus>('GET', '/docker/status'),
+  dockerContainers: () => request<Container[]>('GET', '/docker/containers'),
+  dockerStats: () => request<ContainerStats[]>('GET', '/docker/stats'),
+  dockerContainerAction: (id: string, action: 'start' | 'stop' | 'restart') =>
+    request<void>('POST', `/docker/containers/${encodeURIComponent(id)}/${action}`),
+
+  // Files
+  fileLocations: () => request<Location[]>('GET', '/files/locations'),
+  fileList: (path: string, showHidden = false) =>
+    request<FileListResponse>('GET', `/files/list?path=${encodeURIComponent(path)}&showHidden=${showHidden}`),
+  fileStat: (path: string) => request<FileEntry>('GET', `/files/stat?path=${encodeURIComponent(path)}`),
+  fileMkdir: (path: string) => request<FileEntry>('POST', '/files/mkdir', { path }),
+  fileRename: (path: string, newName: string) => request<FileEntry>('POST', '/files/rename', { path, newName }),
+  fileMove: (paths: string[], destination: string) =>
+    request<void>('POST', '/files/move', { paths, destination }),
+  fileCopy: (paths: string[], destination: string) =>
+    request<void>('POST', '/files/copy', { paths, destination }),
+  fileTrash: (paths: string[]) => request<void>('POST', '/files/trash', { paths }),
+  fileTrashList: () => request<TrashItem[]>('GET', '/files/trash'),
+  fileTrashRestore: (ids: string[]) => request<void>('POST', '/files/trash/restore', { ids }),
+  fileTrashDelete: (ids?: string[]) =>
+    request<void>('DELETE', '/files/trash', ids ? { ids } : {}),
+  fileSearch: (q: string, path = '/home', limit = 200) =>
+    request<FileEntry[]>('GET', `/files/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(path)}&limit=${limit}`),
+  fileRecents: () => request<FileEntry[]>('GET', '/files/recents'),
+  fileFavorites: () => request<string[]>('GET', '/files/favorites'),
+  fileSetFavorites: (paths: string[]) => request<void>('PUT', '/files/favorites', { paths }),
+  fileSaveContent: (path: string, content: string) =>
+    request<FileEntry>('PUT', '/files/content', { path, content }),
+
+  // Storage
+  storageDevices: () => request<BlockDevice[]>('GET', '/storage/devices'),
+  mountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/mount`),
+  unmountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/unmount`),
+  ejectDevice: (id: string) => request<void>('POST', `/storage/devices/${encodeURIComponent(id)}/eject`),
+  storageShares: () => request<NetworkShare[]>('GET', '/storage/shares'),
+  createShare: (payload: NetworkShareCreatePayload) => request<NetworkShare>('POST', '/storage/shares', payload),
+  updateShare: (id: string, payload: Partial<NetworkShareCreatePayload>) =>
+    request<NetworkShare>('PATCH', `/storage/shares/${encodeURIComponent(id)}`, payload),
+  mountShare: (id: string) => request<NetworkShare>('POST', `/storage/shares/${encodeURIComponent(id)}/mount`),
+  unmountShare: (id: string) => request<NetworkShare>('POST', `/storage/shares/${encodeURIComponent(id)}/unmount`),
+  deleteShare: (id: string) => request<void>('DELETE', `/storage/shares/${encodeURIComponent(id)}`),
+};

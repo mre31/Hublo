@@ -1,0 +1,229 @@
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, setUnauthorizedHandler } from './api/client';
+import { ApiError, Settings, User, Wallpaper } from './api/types';
+import { Dock } from './components/ui/Dock';
+import { ToastProvider } from './components/ui/ToastProvider';
+import { WallpaperBackdrop } from './components/ui/WallpaperBackdrop';
+import { LoginScreen } from './features/auth/LoginScreen';
+import { OnboardingScreen } from './features/auth/OnboardingScreen';
+import { AppsWindow } from './features/apps/AppsWindow';
+import { DesktopView } from './features/desktop/DesktopView';
+import { FilesWindow } from './features/files/FilesWindow';
+import { SettingsWindow } from './features/settings/SettingsWindow';
+import { TerminalWindow } from './features/terminal/TerminalWindow';
+import { LiveUsageDialog } from './features/usage/LiveUsageDialog';
+import { UsageProvider } from './hooks/useUsageStream';
+import { I18nContext, Language, translate } from './i18n';
+import { hexToRgb, shiftColor } from './lib/format';
+
+const DEFAULT_SETTINGS: Settings = {
+  language: 'tr',
+  wallpaper: 'forest',
+  widgets: ['cpu', 'memory', 'storage', 'network'],
+  fontScale: 1,
+  highContrast: false,
+  temperatureUnit: 'c',
+};
+
+function applyThemeTokens(settings: Settings, activeWallpaper?: Wallpaper | null) {
+  const root = document.documentElement;
+  const accent = activeWallpaper?.accent || '#5fbf3a';
+  const [r, g, b] = hexToRgb(accent);
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
+  root.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.18)`);
+  root.style.setProperty('--accent-strong', shiftColor(accent, 22));
+  root.style.setProperty('--accent-deep', shiftColor(accent, -34));
+  root.style.fontSize = `${16 * (settings.fontScale || 1)}px`;
+  root.classList.toggle('high-contrast', Boolean(settings.highContrast));
+  root.lang = settings.language || 'tr';
+}
+
+export const App: React.FC = () => {
+  const qc = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // 1. Setup status
+  const { data: setupStatus, isLoading: loadingSetup } = useQuery({
+    queryKey: ['setup-status'],
+    queryFn: api.setupStatus,
+    retry: 1,
+  });
+
+  // 2. Current user
+  const {
+    data: user,
+    isLoading: loadingMe,
+    isError: meError,
+    error: meErrObj,
+  } = useQuery({
+    queryKey: ['me'],
+    queryFn: api.me,
+    enabled: setupStatus?.needsSetup === false,
+    retry: false,
+  });
+
+  const authenticated = Boolean(user) && !meError;
+
+  // Global 401 redirect handler
+  const handleUnauthorized = useCallback(() => {
+    qc.setQueryData(['me'], null);
+    qc.invalidateQueries({ queryKey: ['me'] });
+  }, [qc]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleUnauthorized);
+    return () => setUnauthorizedHandler(null);
+  }, [handleUnauthorized]);
+
+  // 3. Wallpapers (available unauthenticated too for login/onboarding)
+  const { data: wallpapers = [] } = useQuery({
+    queryKey: ['wallpapers'],
+    queryFn: api.wallpapers,
+    retry: false,
+  });
+
+  // 4. Settings (authenticated)
+  const { data: fetchedSettings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: api.settings,
+    enabled: authenticated,
+  });
+
+  const settings = fetchedSettings ?? DEFAULT_SETTINGS;
+
+  const activeWallpaper = useMemo(
+    () => wallpapers.find((w) => w.id === settings.wallpaper) ?? wallpapers[0] ?? null,
+    [wallpapers, settings.wallpaper],
+  );
+
+  useEffect(() => {
+    applyThemeTokens(settings, activeWallpaper);
+  }, [settings, activeWallpaper]);
+
+  const lang: Language = settings.language === 'en' ? 'en' : 'tr';
+  const i18nValue = useMemo(
+    () => ({
+      lang,
+      t: (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+        translate(lang, key, params),
+    }),
+    [lang],
+  );
+
+  const handleAuthSuccess = (nextUser: User) => {
+    qc.setQueryData(['me'], nextUser);
+    qc.invalidateQueries({ queryKey: ['settings'] });
+    qc.invalidateQueries({ queryKey: ['system-info'] });
+    qc.invalidateQueries({ queryKey: ['apps'] });
+    qc.invalidateQueries({ queryKey: ['wallpapers'] });
+    navigate('/', { replace: true });
+  };
+
+  const handleOnboardingComplete = (nextUser: User, chosenLang: Language) => {
+    qc.setQueryData(['setup-status'], { needsSetup: false });
+    qc.setQueryData(['settings'], { ...DEFAULT_SETTINGS, language: chosenLang });
+    handleAuthSuccess(nextUser);
+  };
+
+  const handleLoggedOut = () => {
+    qc.clear();
+    qc.setQueryData(['setup-status'], { needsSetup: false });
+    qc.invalidateQueries({ queryKey: ['wallpapers'] });
+    navigate('/', { replace: true });
+  };
+
+  const hasActiveWindow = location.pathname !== '/';
+
+  // Initial loading splash
+  if (loadingSetup || (setupStatus?.needsSetup === false && loadingMe)) {
+    return (
+      <div className="min-h-dvh w-full flex items-center justify-center bg-[#08090c]">
+        <WallpaperBackdrop wallpaper={activeWallpaper} dimmed />
+        <div className="relative z-10 h-9 w-9 rounded-full border-2 border-white/15 border-t-[var(--accent)] animate-spin" />
+      </div>
+    );
+  }
+
+  // First-time onboarding
+  if (setupStatus?.needsSetup) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <OnboardingScreen wallpaper={activeWallpaper} onComplete={handleOnboardingComplete} />
+      </MotionConfig>
+    );
+  }
+
+  // Unauthenticated -> Login
+  const isUnauth = !user || (meErrObj instanceof ApiError && meErrObj.status === 401);
+  if (isUnauth) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <I18nContext.Provider value={i18nValue}>
+          <LoginScreen wallpaper={activeWallpaper} onSuccess={handleAuthSuccess} />
+        </I18nContext.Provider>
+      </MotionConfig>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <I18nContext.Provider value={i18nValue}>
+        <ToastProvider>
+          <UsageProvider enabled={authenticated}>
+            <div className="relative min-h-dvh w-full overflow-x-hidden">
+              <WallpaperBackdrop wallpaper={activeWallpaper} dimmed={hasActiveWindow} />
+
+              {/* Persistent Desktop Layer */}
+              <DesktopView user={user} settings={settings} hasActiveWindow={hasActiveWindow} />
+
+              {/* Route-driven Floating Windows & Dialogs */}
+              <AnimatePresence mode="wait">
+                <Routes location={location} key={location.pathname.split('/')[1] || 'home'}>
+                  <Route path="/" element={null} />
+                  <Route path="/files/*" element={<FilesWindow />} />
+                  <Route path="/files" element={<FilesWindow />} />
+                  <Route
+                    path="/settings"
+                    element={
+                      <SettingsWindow
+                        user={user}
+                        settings={settings}
+                        wallpapers={wallpapers}
+                        onLoggedOut={handleLoggedOut}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/settings/:section"
+                    element={
+                      <SettingsWindow
+                        user={user}
+                        settings={settings}
+                        wallpapers={wallpapers}
+                        onLoggedOut={handleLoggedOut}
+                      />
+                    }
+                  />
+                  <Route path="/apps" element={<AppsWindow />} />
+                  <Route path="/terminal" element={<TerminalWindow />} />
+                  <Route path="/live-usage" element={<LiveUsageDialog />} />
+                  <Route path="*" element={null} />
+                </Routes>
+              </AnimatePresence>
+
+              {/* Floating Bottom Dock */}
+              <Dock />
+            </div>
+          </UsageProvider>
+        </ToastProvider>
+      </I18nContext.Provider>
+    </MotionConfig>
+  );
+};
+
+export default App;
