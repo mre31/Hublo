@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
-  Box,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -497,6 +496,7 @@ export const FilesWindow: React.FC = () => {
     }
   };
 
+  const extraLocs = locations.filter((l) => l.kind === 'home' && l.id !== 'home');
   const networkLocs = locations.filter((l) => l.kind === 'network');
   const externalLocs = locations.filter((l) => l.kind === 'external');
 
@@ -533,12 +533,15 @@ export const FilesWindow: React.FC = () => {
             icon={<Clock className="h-[18px] w-[18px] text-[var(--accent)]" />}
             label={t('files.recents')}
           />
-          <SidebarRow
-            active={view === 'dir' && currentPath === '/home/Apps'}
-            onClick={() => goTo('dir', '/home/Apps')}
-            icon={<Box className="h-[18px] w-[18px] text-[var(--accent)]" />}
-            label={t('files.appsData')}
-          />
+          {extraLocs.map((loc) => (
+            <SidebarRow
+              key={loc.id}
+              active={view === 'dir' && currentPath === loc.path}
+              onClick={() => goTo('dir', loc.path)}
+              icon={<HardDrive className="h-[18px] w-[18px] text-[var(--accent)]" />}
+              label={loc.name}
+            />
+          ))}
         </div>
 
         {/* Favorites */}

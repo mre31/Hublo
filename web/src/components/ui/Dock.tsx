@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -68,11 +68,28 @@ export const Dock: React.FC = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const windowOpen = pathname !== '/';
+  const [peeking, setPeeking] = useState(false);
+  useEffect(() => setPeeking(false), [pathname]);
+  const hidden = windowOpen && !peeking;
 
   return (
-    <nav
+    <>
+      {hidden && (
+        <div
+          aria-hidden="true"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 h-3 w-[min(520px,100vw)]"
+          onMouseEnter={() => setPeeking(true)}
+        />
+      )}
+    <motion.nav
       aria-label="Dock"
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)]"
+      aria-hidden={hidden}
+      initial={false}
+      animate={{ y: hidden ? 140 : 0, opacity: hidden ? 0 : 1 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+      onMouseLeave={() => windowOpen && setPeeking(false)}
+      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] ${hidden ? 'pointer-events-none' : ''}`}
     >
       <div className="hublo-dock flex items-center gap-2 sm:gap-2.5 px-2.5 py-2 rounded-[22px] overflow-x-auto no-scrollbar">
         {DOCK_ITEMS.map(({ id, labelKey, to, match, Icon }) => {
@@ -111,6 +128,7 @@ export const Dock: React.FC = () => {
           );
         })}
       </div>
-    </nav>
+    </motion.nav>
+    </>
   );
 };

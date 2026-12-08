@@ -290,7 +290,7 @@ export const DesktopView: React.FC<{
     <main
       aria-hidden={hasActiveWindow}
       className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-32 transition-all duration-300 ${
-        hasActiveWindow ? 'scale-[0.985] opacity-65 pointer-events-none select-none' : 'opacity-100'
+        hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
     >
       {/* Top branding + Greeting */}
