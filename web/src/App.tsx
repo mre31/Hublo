@@ -99,6 +99,14 @@ export const App: React.FC = () => {
     enabled: authenticated,
   });
 
+  // Docker's first stats sample is slow, so warm the cache in the background. The live usage
+  // window then opens with data already in place.
+  useEffect(() => {
+    if (!authenticated) return;
+    void qc.prefetchQuery({ queryKey: ['docker-stats'], queryFn: api.dockerStats });
+    void qc.prefetchQuery({ queryKey: ['apps'], queryFn: api.apps });
+  }, [authenticated, qc]);
+
   const demoLanguage = demoInfo()?.language;
   const fallbackSettings = useMemo(
     () => (demoLanguage ? { ...DEFAULT_SETTINGS, language: demoLanguage } : DEFAULT_SETTINGS),
