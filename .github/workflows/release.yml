@@ -27,9 +27,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # Tag runs can only read caches saved on the default branch; ci.yml fills them on
+      # every push to main under the same key.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+          shared-key: ${{ matrix.asset }}
+          save-if: false
       - run: npm --prefix web ci && npm --prefix web run build
-      - run: cargo test --locked --manifest-path server/Cargo.toml
       - run: cargo build --locked --release --manifest-path server/Cargo.toml
       - name: Check the tag matches the version
         run: test "v$(server/target/release/hublo --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
@@ -40,8 +48,28 @@ jobs:
           path: ${{ matrix.asset }}
           if-no-files-found: error
 
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+          shared-key: test
+          save-if: false
+      - run: npm --prefix web ci && npm --prefix web run build
+      - run: cargo test --locked --manifest-path server/Cargo.toml
+
   publish:
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
