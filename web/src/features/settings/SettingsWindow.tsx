@@ -414,15 +414,15 @@ export const SettingsWindow: React.FC<{
         }}
       />
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-9 pt-7 pb-28">
+      <div className="flex flex-1 min-h-0 flex-col overflow-y-auto px-5 sm:px-9 pt-7 pb-28 lg:overflow-hidden">
         {/* Title */}
-        <h1 className="text-[44px] sm:text-[52px] leading-none font-bold tracking-[-0.025em] text-white mb-7">
+        <h1 className="text-[44px] sm:text-[52px] leading-none font-bold tracking-[-0.025em] text-white mb-7 shrink-0">
           {t('settings.title')}
         </h1>
 
-        <div className="flex flex-col lg:flex-row gap-8 xl:gap-10 items-start">
+        <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row gap-8 xl:gap-10 items-start">
           {/* LEFT DEVICE COLUMN */}
-          <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-0 lg:-mx-6 lg:max-h-[calc(100dvh-192px)] lg:w-[388px] lg:overflow-y-auto lg:px-6 lg:pb-3 no-scrollbar xl:w-[433px]">
+          <aside className="w-full shrink-0 space-y-5 lg:h-full lg:-mx-6 lg:w-[388px] lg:overflow-y-auto lg:px-6 lg:pb-3 no-scrollbar xl:w-[433px]">
             {/* Device Mini Preview Card + Avatar */}
             <div className="relative">
               <div
@@ -565,7 +565,7 @@ export const SettingsWindow: React.FC<{
           </aside>
 
           {/* RIGHT SETTINGS COLUMN */}
-          <section className="flex-1 min-w-0 w-full">
+          <section className="flex-1 min-w-0 w-full lg:h-full lg:overflow-y-auto lg:pb-3 lg:pr-1">
             {section ? (
               <SettingsSubPanel
                 section={section}
