@@ -31,6 +31,7 @@ Servis `hublo` sistem kullanıcısıyla çalışır, root değil.
 | Yeniden başlat / kapat | polkit kuralı: `hublo` → `org.freedesktop.login1.reboot`, `power-off` |
 | USB disk bağlama | udisks2 + polkit kuralı: `hublo` → `org.freedesktop.udisks2.filesystem-mount*`, `eject-media`, `power-off-drive` |
 | SMB/NFS bağlama | `/usr/lib/hublo/hublo-mount` yardımcı script'i + sudoers'ta yalnızca bu script için NOPASSWD; script argümanları sıkı doğrular, sadece `/mnt/hublo/net/<id>` altına bağlar |
+| Disk sağlığı (SMART) | `/usr/lib/hublo/hublo-smart` yardımcı script'i + sudoers'ta yalnızca bu script için NOPASSWD; script yalnızca tam disk aygıt adı (`/dev/sdX`, `nvmeXnY`, `mmcblkX`, `vdX`) kabul eder, `smartctl` ile salt okunur okur ve diski uyandırmaz (`-n standby`). smartmontools kurulu değilse arayüz bunu belirtir |
 | Dosyalar | Yönetilen kök dizin(ler) `hublo` kullanıcısına ait veya ACL ile erişilebilir (varsayılan `/srv/hublo`) |
 | Web terminali | PTY, `hublo` kullanıcısının kabuğuyla açılır (root değil) |
 

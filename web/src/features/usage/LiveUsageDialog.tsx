@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { m } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,13 +34,26 @@ export const LiveUsageDialog: React.FC = () => {
 
   // The details panel gets an explicit height so that switching metrics can animate it.
   const [panelHeight, setPanelHeight] = useState<number>();
+  // While the height animates the content is taller than the panel for a moment. A scrollbar
+  // appearing then would narrow the rows and make long addresses re-wrap, so hide it until the
+  // transition has settled.
+  const [resizing, setResizing] = useState(false);
+  const resizeTimer = useRef<number | undefined>(undefined);
+  const lastHeight = useRef<number | undefined>(undefined);
   const measurePanel = useCallback((content: HTMLDivElement) => {
     const panel = content.parentElement!;
     const body = panel.parentElement!;
     const update = () => {
       const room = window.innerHeight * 0.8 - panel.offsetTop - parseFloat(getComputedStyle(body).paddingBottom);
       // Two extra pixels for the panel's border.
-      setPanelHeight(Math.max(220, Math.min(content.offsetHeight + 2, room)));
+      const next = Math.max(220, Math.min(content.offsetHeight + 2, room));
+      if (lastHeight.current !== undefined && lastHeight.current !== next) {
+        setResizing(true);
+        window.clearTimeout(resizeTimer.current);
+        resizeTimer.current = window.setTimeout(() => setResizing(false), 340);
+      }
+      lastHeight.current = next;
+      setPanelHeight(next);
     };
     update();
     const observer = new ResizeObserver(update);
@@ -53,7 +66,7 @@ export const LiveUsageDialog: React.FC = () => {
   }, []);
 
   const { data: apps = [] } = useQuery({ queryKey: ['apps'], queryFn: api.apps });
-  const { data: stats = [], error: statsError } = useQuery({
+  const { data: stats = [], error: statsError, isPending: statsPending } = useQuery({
     queryKey: ['docker-stats'],
     queryFn: api.dockerStats,
     refetchInterval: 2500,
@@ -176,7 +189,7 @@ export const LiveUsageDialog: React.FC = () => {
           {/* Details of the selected metric: disks, interfaces or containers */}
           <div
             style={{ height: panelHeight }}
-            className="mt-4 shrink-0 overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] transition-[height] duration-300 ease-out motion-reduce:transition-none"
+            className={`mt-4 shrink-0 ${resizing ? 'overflow-y-hidden' : 'overflow-y-auto'} rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] transition-[height] duration-300 ease-out motion-reduce:transition-none`}
           >
             <div ref={measurePanel}>
               <m.div
@@ -193,6 +206,10 @@ export const LiveUsageDialog: React.FC = () => {
                 ) : dockerUnavailable ? (
                   <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
                     {t('apps.dockerUnavailable')}
+                  </div>
+                ) : statsPending ? (
+                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                    {t('common.loading')}
                   </div>
                 ) : sortedStats.length === 0 ? (
                   <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">

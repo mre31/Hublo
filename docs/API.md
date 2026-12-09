@@ -110,6 +110,7 @@ type Container = {
   status: string                    // docker human string, "Up 3 days"
   ports: { private: number; public: number | null; protocol: "tcp" | "udp" }[]
   createdAt: string
+  composeProject: string | null     // docker compose project, when started by compose
 }
 type ContainerStats = { id: string; name: string; cpuPercent: number; memoryUsed: number; memoryLimit: number }
 
@@ -223,6 +224,8 @@ Health check: `GET` with 5 s timeout, invalid TLS certs accepted, redirects foll
 | GET | `/api/docker/status` | | `{ available: boolean; version: string \| null; error: string \| null }` |
 | GET | `/api/docker/containers` | | `Container[]` (all, incl. stopped) |
 | POST | `/api/docker/containers/:id/start` \| `/stop` \| `/restart` | | 204 |
+| GET | `/api/docker/updates[?force=true]` | | `{ checkedAt: string \| null; checking: boolean; items: { name: string; status: "available" \| "current" \| "unknown"; job: null \| { state: "running"; step: "queued" \| "pulling" \| "recreating" } \| { state: "failed"; error: "pull_failed" \| "rolled_back" \| "recreate_failed" \| "not_updatable" \| "docker_unavailable" \| "inspect_failed" } }[] }`. Cached for 6 h (10 min after a failed check); `force=true` rechecks at most every 5 min. The Docker daemon asks the registry, so private registries use the daemon's credentials. `unknown` means a local build, an image pinned by digest or ID, or an unreachable registry. |
+| POST | `/api/docker/containers/:id/update` | | `202`. Pulls the image again and, if it changed, recreates the container with the same settings (ports, binds, anonymous volumes, networks and aliases, labels incl. Compose labels, restart policy). Runs in the background, one container at a time; progress is in `/docker/updates`. The old container is restored if the new one fails to start. `409` while that container is already updating. |
 | GET | `/api/docker/stats` | | `ContainerStats[]` (running only) |
 | WS | `/api/docker/containers/:id/logs?tail=200` | | server pushes text frames, one log line each (stdout+stderr, timestamps) |
 
@@ -261,6 +264,7 @@ Uploads stage to disk and publish after reading the multipart request. The confi
 ### Storage (external drives & network shares)
 | Method | Path | Body | Response |
 |---|---|---|---|
+| GET | `/api/storage/health[?force=true]` | | `{ available: boolean; reason: "not_installed" \| "helper_missing" \| "permission_denied" \| "failed" \| null; status: "unknown" \| "ok" \| "warning" \| "critical"; checkedAt: string \| null; disks: DiskHealth[] }`. SMART status of every physical disk (`sd*`, `vd*`, `nvme*`, `mmcblk*`), read through `sudo /usr/lib/hublo/hublo-smart <device>`. `DiskHealth` = `{ id, devPath, model, size, kind: "hdd"\|"ssd"\|"nvme"\|"unknown", status, findings: { code, severity, value }[], temperatureC, powerOnHours, percentageUsed, reallocatedSectors, pendingSectors, checkedAt, stale, error: "standby"\|"unsupported"\|"failed"\|null }`. Sleeping drives are not woken: their last reading is returned with `stale: true`. Cached 10 min (1 min while unavailable); `force=true` rereads at most every 30 s. |
 | GET | `/api/storage/devices` | | `BlockDevice[]` (partitions with a filesystem; system/root disks marked non-removable and not mountable) |
 | POST | `/api/storage/devices/:id/mount` | | `BlockDevice` (via udisks2) |
 | POST | `/api/storage/devices/:id/unmount` | | `BlockDevice` |
@@ -303,6 +307,9 @@ max_concurrent_zips = 2
 [mounts]
 network_root = "/mnt/hublo/net"
 mount_helper = "/usr/lib/hublo/hublo-mount"
+
+[smart]
+helper = "/usr/lib/hublo/hublo-smart"
 ```
 
 A reverse proxy must preserve the public `Host` header and forward WebSocket upgrade headers. Add proxy domains to `allowed_hosts`. Enable forwarded headers by listing the connecting proxy IP (or a CIDR block) in `trusted_proxies`. Hublo walks `X-Forwarded-For` from right to left past trusted addresses and uses the first untrusted address as the client. A trusted proxy must append the actual connecting address or replace the header. It must set or clear `X-Forwarded-Proto` to reflect the original scheme. The proxy's exact `https` value enables Secure cookies and requires HTTPS WebSocket origins.

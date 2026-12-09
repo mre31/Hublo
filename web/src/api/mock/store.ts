@@ -5,7 +5,9 @@ import {
   AppStatus,
   AppUpdatePayload,
   BlockDevice,
+  DiskHealthReport,
   Container,
+  ImageUpdates,
   ContainerStats,
   DockerStatus,
   FileEntry,
@@ -306,6 +308,36 @@ class MockDatabase {
     error: null,
   };
 
+  /** Containers whose registry image moved on; the mock "pulls" them after a short delay. */
+  outdated = new Set(['jellyfin', 'immich-server']);
+  updateJobs = new Map<string, { step: 'pulling' | 'recreating'; startedAt: number }>();
+  updatesCheckedAt: string | null = '2026-12-09T05:00:00Z';
+
+  getImageUpdates(): ImageUpdates {
+    const now = Date.now();
+    for (const [name, job] of this.updateJobs) {
+      const elapsed = now - job.startedAt;
+      if (elapsed > 3500) {
+        this.updateJobs.delete(name);
+        this.outdated.delete(name);
+      } else {
+        job.step = elapsed > 2000 ? 'recreating' : 'pulling';
+      }
+    }
+    return {
+      checkedAt: this.updatesCheckedAt,
+      checking: false,
+      items: this.containers.map((c) => {
+        const job = this.updateJobs.get(c.name);
+        return {
+          name: c.name,
+          status: this.outdated.has(c.name) ? 'available' : 'current',
+          job: job ? { state: 'running', step: job.step, error: null } : null,
+        };
+      }),
+    };
+  }
+
   containers: Container[] = [
     {
       id: 'c1a9f001',
@@ -320,6 +352,7 @@ class MockDatabase {
       id: 'c1a9f002',
       name: 'immich-server',
       image: 'ghcr.io/immich-app/immich-server:v1.124',
+      composeProject: 'immich',
       state: 'running',
       status: 'Up 14 days',
       ports: [{ private: 2283, public: 2283, protocol: 'tcp' }],
@@ -383,6 +416,38 @@ class MockDatabase {
       createdAt: '2026-11-04T12:10:00Z',
     },
   ];
+
+  getDiskHealth(): DiskHealthReport {
+    const base = {
+      stale: false,
+      error: null,
+      checkedAt: new Date().toISOString(),
+      reallocatedSectors: null,
+      pendingSectors: null,
+      percentageUsed: null,
+    };
+    return {
+      available: true,
+      reason: null,
+      status: 'warning',
+      checkedAt: new Date().toISOString(),
+      disks: [
+        {
+          ...base, id: 'nvme0n1', devPath: '/dev/nvme0n1', model: 'Samsung SSD 980 PRO 1TB', size: 1000204886016,
+          kind: 'nvme', status: 'ok', findings: [], temperatureC: 41, powerOnHours: 5230, percentageUsed: 6,
+        },
+        {
+          ...base, id: 'sda', devPath: '/dev/sda', model: 'WDC WD40EFRX-68N32N0', size: 4000787030016,
+          kind: 'hdd', status: 'warning', temperatureC: 38, powerOnHours: 31820, reallocatedSectors: 8, pendingSectors: 0,
+          findings: [{ code: 'reallocated_sectors', severity: 'warning', value: 8 }],
+        },
+        {
+          ...base, id: 'sdb', devPath: '/dev/sdb', model: 'Seagate Barracuda 2TB', size: 2000398934016,
+          kind: 'hdd', status: 'ok', findings: [], temperatureC: 36, powerOnHours: 18000, reallocatedSectors: 0, pendingSectors: 0, stale: true,
+        },
+      ],
+    };
+  }
 
   blockDevices: BlockDevice[] = [
     {

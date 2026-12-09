@@ -7,8 +7,10 @@ import {
   AppStatus,
   AppUpdatePayload,
   BlockDevice,
+  DiskHealthReport,
   Container,
   ContainerStats,
+  ImageUpdates,
   DockerStatus,
   FileEntry,
   FileListResponse,
@@ -483,6 +485,10 @@ export const api = {
   dockerStatus: () => request<DockerStatus>('GET', '/docker/status'),
   dockerContainers: () => request<Container[]>('GET', '/docker/containers'),
   dockerStats: () => request<ContainerStats[]>('GET', '/docker/stats'),
+  dockerUpdates: (force = false) =>
+    request<ImageUpdates>('GET', `/docker/updates${force ? '?force=true' : ''}`),
+  dockerUpdateContainer: (id: string) =>
+    request<void>('POST', `/docker/containers/${encodeURIComponent(id)}/update`),
   dockerContainerAction: (id: string, action: 'start' | 'stop' | 'restart') =>
     request<void>('POST', `/docker/containers/${encodeURIComponent(id)}/${action}`),
 
@@ -511,6 +517,8 @@ export const api = {
     request<FileEntry>('PUT', '/files/content', { path, content }),
 
   // Storage
+  diskHealth: (force = false) =>
+    request<DiskHealthReport>('GET', `/storage/health${force ? '?force=true' : ''}`),
   storageDevices: () => request<BlockDevice[]>('GET', '/storage/devices'),
   mountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/mount`),
   unmountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/unmount`),

@@ -25,6 +25,7 @@ import { api } from '../../api/client';
 import { Settings, User, Wallpaper } from '../../api/types';
 import { HubloLogo } from '../../components/icons/HubloIcons';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Select } from '../../components/ui/Select';
 import { WindowFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useLiveUsage } from '../../hooks/useUsageStream';
@@ -101,11 +102,17 @@ export const SettingsWindow: React.FC<{
     [wallpapers, settings.wallpaper],
   );
 
+  // Applied to the cache first so the home screen reacts at once; the server's answer
+  // replaces it, and a failure puts the previous value back.
   const updateSettings = async (patch: Partial<Settings>) => {
+    await qc.cancelQueries({ queryKey: ['settings'] });
+    const previous = qc.getQueryData<Settings>(['settings']);
+    qc.setQueryData<Settings>(['settings'], (current) => ({ ...(current ?? settings), ...patch }));
     try {
       const next = await api.updateSettings(patch);
       qc.setQueryData(['settings'], next);
     } catch {
+      if (previous) qc.setQueryData(['settings'], previous);
       pushToast({ kind: 'error', title: t('common.error') });
     }
   };
@@ -242,16 +249,15 @@ export const SettingsWindow: React.FC<{
         description: t('settings.languageDesc'),
         icon: <Globe className="h-[19px] w-[19px]" />,
         trailing: (
-          <select
-            aria-label={t('settings.language')}
+          <Select
+            ariaLabel={t('settings.language')}
             value={settings.language}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => updateSettings({ language: e.target.value as 'tr' | 'en' })}
-            className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13.5px] font-medium text-white outline-none cursor-pointer"
-          >
-            <option value="tr" className="bg-[#14151a]">Türkçe</option>
-            <option value="en" className="bg-[#14151a]">English</option>
-          </select>
+            onChange={(language) => updateSettings({ language })}
+            options={[
+              { value: 'tr', label: 'Türkçe' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
         ),
       },
       {
@@ -263,32 +269,24 @@ export const SettingsWindow: React.FC<{
         icon: <Grid3x3 className="h-[19px] w-[19px]" />,
         trailing: (
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <Select
+              ariaLabel={t('settings.appIconSize')}
               value={settings.appIconSize ?? 'medium'}
-              aria-label={t('settings.appIconSize')}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => updateSettings({ appIconSize: e.target.value as Settings['appIconSize'] })}
-              className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13.5px] font-medium text-white outline-none cursor-pointer"
-            >
-              {(['small', 'medium', 'large'] as const).map((value) => (
-                <option key={value} value={value} className="bg-[#14151a]">
-                  {t(`settings.appIconSize.${value}`)}
-                </option>
-              ))}
-            </select>
-            <select
+              onChange={(appIconSize) => updateSettings({ appIconSize })}
+              options={(['small', 'medium', 'large'] as const).map((value) => ({
+                value,
+                label: t(`settings.appIconSize.${value}`),
+              }))}
+            />
+            <Select
+              ariaLabel={t('settings.appSpacing')}
               value={settings.appSpacing ?? 'normal'}
-              aria-label={t('settings.appSpacing')}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => updateSettings({ appSpacing: e.target.value as Settings['appSpacing'] })}
-              className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13.5px] font-medium text-white outline-none cursor-pointer"
-            >
-              {(['tight', 'normal', 'wide'] as const).map((value) => (
-                <option key={value} value={value} className="bg-[#14151a]">
-                  {t(`settings.appSpacing.${value}`)}
-                </option>
-              ))}
-            </select>
+              onChange={(appSpacing) => updateSettings({ appSpacing })}
+              options={(['tight', 'normal', 'wide'] as const).map((value) => ({
+                value,
+                label: t(`settings.appSpacing.${value}`),
+              }))}
+            />
           </div>
         ),
       },
@@ -371,7 +369,7 @@ export const SettingsWindow: React.FC<{
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, wallpapers, settings.wallpaper, settings.language, newVersion],
+    [t, wallpapers, settings.wallpaper, settings.language, settings.appIconSize, settings.appSpacing, newVersion],
   );
 
   const filteredRows = useMemo(() => {

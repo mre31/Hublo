@@ -12,9 +12,9 @@ A web desktop for your home server. Hublo runs directly on the host as a systemd
 
 - **Desktop** with wallpapers, CPU, memory, storage and network widgets, your app grid with category filters, and a Ctrl+K command palette
 - **Apps**: shortcuts with icons, categories, health checks and drag-and-drop ordering
-- **Docker**: start, stop and restart containers, follow logs, see per-container usage
+- **Docker**: start, stop and restart containers, follow logs, see per-container usage, and update containers whose image has a newer version
 - **Files**: upload, preview, search, favorites, trash and thumbnails
-- **Storage**: mount and eject USB drives, connect SMB and NFS shares
+- **Storage**: mount and eject USB drives, connect SMB and NFS shares, and see disk health from SMART data with warnings for failing drives (needs `smartmontools`)
 - **Terminal** in the browser
 - **Live Usage** for CPU, memory, storage, GPU and containers
 - **Settings** for account, appearance, language, accessibility and system logs

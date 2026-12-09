@@ -23,7 +23,7 @@ use axum::{
 use chrono::{SecondsFormat, Utc};
 use config::Config;
 use error::AppError;
-use routes::{apps, docker, files, settings, storage, system, terminal, update};
+use routes::{apps, docker, files, settings, smart, storage, system, terminal, update};
 pub use services::update::self_update;
 use services::usage::{Sampler, Usage};
 use sqlx::SqlitePool;
@@ -68,6 +68,7 @@ struct Inner {
     app_status: RwLock<HashMap<String, apps::AppStatus>>,
     ffmpeg: Option<std::path::PathBuf>,
     update: update::Cache,
+    smart: smart::Shared,
 }
 
 impl AppState {
@@ -127,6 +128,7 @@ impl AppState {
                 .build()?,
             app_status: RwLock::default(),
             update: update::Cache::default(),
+            smart: smart::Shared::default(),
         })))
     }
 
@@ -164,6 +166,7 @@ pub fn router(state: AppState) -> Router {
         .merge(apps::routes())
         .merge(files::routes())
         .merge(storage::routes())
+        .merge(smart::routes())
         .merge(docker::routes())
         .merge(terminal::routes())
         .merge(update::routes())

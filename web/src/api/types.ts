@@ -177,6 +177,7 @@ export type Container = {
   status: string;
   ports: ContainerPort[];
   createdAt: string;
+  composeProject?: string | null;
 };
 
 export type ContainerStats = {
@@ -185,6 +186,23 @@ export type ContainerStats = {
   cpuPercent: number;
   memoryUsed: number;
   memoryLimit: number;
+};
+
+export type ImageUpdateJob =
+  | { state: 'running'; step: 'queued' | 'pulling' | 'recreating'; error: null }
+  | { state: 'failed'; step: null; error: string };
+
+export type ImageUpdateItem = {
+  name: string;
+  /** 'unknown' covers local builds, digest-pinned images and registries that did not answer. */
+  status: 'available' | 'current' | 'unknown';
+  job: ImageUpdateJob | null;
+};
+
+export type ImageUpdates = {
+  checkedAt: string | null;
+  checking: boolean;
+  items: ImageUpdateItem[];
 };
 
 export type DockerStatus = {
@@ -226,6 +244,41 @@ export type TrashItem = {
   kind: 'dir' | 'file';
   size: number;
   deletedAt: string;
+};
+
+export type HealthStatus = 'unknown' | 'ok' | 'warning' | 'critical';
+
+export type DiskFinding = {
+  code: string;
+  severity: HealthStatus;
+  value: number | null;
+};
+
+export type DiskHealth = {
+  id: string;
+  devPath: string;
+  model: string | null;
+  size: number;
+  kind: 'hdd' | 'ssd' | 'nvme' | 'unknown';
+  status: HealthStatus;
+  findings: DiskFinding[];
+  temperatureC: number | null;
+  powerOnHours: number | null;
+  percentageUsed: number | null;
+  reallocatedSectors: number | null;
+  pendingSectors: number | null;
+  checkedAt: string | null;
+  /** Shown from an earlier reading because the drive is asleep. */
+  stale: boolean;
+  error: 'standby' | 'unsupported' | 'failed' | null;
+};
+
+export type DiskHealthReport = {
+  available: boolean;
+  reason: 'not_installed' | 'helper_missing' | 'permission_denied' | 'failed' | null;
+  status: HealthStatus;
+  checkedAt: string | null;
+  disks: DiskHealth[];
 };
 
 export type BlockDevice = {

@@ -242,6 +242,23 @@ export async function mockRequest<T>(
     }
     return mockDb.getContainerStats() as T;
   }
+  if (method === 'GET' && pathname === '/docker/updates') {
+    if (!mockDb.dockerStatus.available) {
+      throw new ApiError(503, 'docker_unavailable', 'Docker daemon unavailable');
+    }
+    if (sp.get('force') === 'true') mockDb.updatesCheckedAt = new Date().toISOString();
+    return mockDb.getImageUpdates() as T;
+  }
+  if (method === 'POST' && pathname.startsWith('/docker/containers/') && pathname.endsWith('/update')) {
+    const id = pathname.slice('/docker/containers/'.length, -'/update'.length);
+    const c = mockDb.containers.find((x) => x.id === id || x.name === id);
+    if (!c) throw new ApiError(404, 'not_found', 'Container not found');
+    if (mockDb.updateJobs.has(c.name)) {
+      throw new ApiError(409, 'conflict', 'This container is already being updated');
+    }
+    mockDb.updateJobs.set(c.name, { step: 'pulling', startedAt: Date.now() });
+    return undefined as T;
+  }
   if (method === 'POST' && pathname.startsWith('/docker/containers/')) {
     const rest = pathname.slice('/docker/containers/'.length);
     const [id, action] = rest.split('/');
@@ -339,6 +356,9 @@ export async function mockRequest<T>(
   }
 
   // Storage
+  if (method === 'GET' && pathname === '/storage/health') {
+    return mockDb.getDiskHealth() as T;
+  }
   if (method === 'GET' && pathname === '/storage/devices') {
     return mockDb.blockDevices.map((d) => ({ ...d })) as T;
   }

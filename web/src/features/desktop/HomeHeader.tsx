@@ -19,6 +19,13 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: 
     refetchInterval: paused ? false : 30_000,
   });
 
+  const { data: diskHealth } = useQuery({
+    queryKey: ['disk-health'],
+    queryFn: () => api.diskHealth(),
+    retry: false,
+    refetchInterval: 5 * 60_000,
+  });
+
   const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
   const date = dateTimeFormat(lang, { day: 'numeric', month: 'long', weekday: 'long' }).format(now);
   const time = dateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
@@ -33,6 +40,13 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: 
     summary.push(t(down === 1 ? 'desktop.downOne' : 'desktop.downMany', { count: down }));
   } else if (statuses.some((s) => s.status === 'up')) {
     summary.push(t('desktop.allReachable'));
+  }
+
+  const troubled = diskHealth?.available
+    ? diskHealth.disks.filter((disk) => disk.status === 'warning' || disk.status === 'critical').length
+    : 0;
+  if (troubled > 0) {
+    summary.push(t(troubled === 1 ? 'desktop.disksAttentionOne' : 'desktop.disksAttentionMany', { count: troubled }));
   }
 
   const sentence = summary.join(', ');

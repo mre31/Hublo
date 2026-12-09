@@ -1,2 +1,3 @@
 hublo ALL=(root) NOPASSWD: /usr/lib/hublo/hublo-mount
+hublo ALL=(root) NOPASSWD: /usr/lib/hublo/hublo-smart
 hublo ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block hublo-update.service

@@ -20,6 +20,7 @@ pub struct Config {
     pub locations: Vec<LocationConfig>,
     pub files: FilesConfig,
     pub mounts: MountConfig,
+    pub smart: SmartConfig,
     #[serde(skip)]
     pub dev: bool,
 }
@@ -106,6 +107,20 @@ pub struct MountConfig {
     pub mount_helper: PathBuf,
 }
 
+#[derive(Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SmartConfig {
+    pub helper: PathBuf,
+}
+
+impl Default for SmartConfig {
+    fn default() -> Self {
+        Self {
+            helper: "/usr/lib/hublo/hublo-smart".into(),
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -121,6 +136,7 @@ impl Default for Config {
             }],
             files: FilesConfig::default(),
             mounts: MountConfig::default(),
+            smart: SmartConfig::default(),
             dev: false,
         }
     }
