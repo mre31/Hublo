@@ -1,9 +1,7 @@
 # Hublo — Design Spec
 
-Reference images: `referance-design/files.webp`, `referance-design/settings.webp`,
-`referance-design/images` (JPEG, "Live Usage" dialog). Study them before building.
-They are *inspiration*: reproduce the layout language, spacing, depth and feel, but all
-names, logos, app icons and copy are Hublo's own. Never show the word "Umbrel".
+The look is inspired by modern home-server desktops: reuse that layout language,
+spacing and depth, but all names, logos, app icons and copy are Hublo's own.
 
 ## Core concept: a desktop with floating windows
 

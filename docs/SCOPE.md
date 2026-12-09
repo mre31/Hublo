@@ -2,7 +2,7 @@
 
 Hublo, ev sunucusuna doğrudan (systemd servisi olarak) kurulan, tarayıcıdan erişilen
 bir genel yönetim arayüzüdür. Tasarım dili Umbrel OS 2.0'dan ilham alır
-(`referance-design/`), ancak isim, logo ve ikonlar Hublo'ya özgüdür.
+ancak isim, logo ve ikonlar Hublo'ya özgüdür.
 
 ## Mimari
 
@@ -55,4 +55,4 @@ App store (compose şablonlarıyla kurulum), çoklu kullanıcı ve yetkiler, bul
 - `cargo build --release` tek binary üretir; binary frontend'i gömülü olarak sunar.
 - `deploy/install.sh` temiz bir Fedora/Debian/Ubuntu makinesinde servisi kurar ve başlatır.
 - Tüm API uçları `docs/API.md` sözleşmesine uyar; frontend yalnızca bu sözleşmeyi kullanır.
-- Arayüz 1280px+ masaüstünde referans görsellere yakın görünür; 390px telefon genişliğinde kullanılabilir.
+- Arayüz 1280px+ masaüstünde tasarım diline uygun görünür; 390px telefon genişliğinde kullanılabilir.
