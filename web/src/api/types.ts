@@ -1,4 +1,5 @@
 export type ApiErrorCode =
+  | 'wrong_password'
   | 'unauthorized'
   | 'forbidden'
   | 'not_found'

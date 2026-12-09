@@ -31,7 +31,8 @@ if $uninstall; then
         /etc/systemd/system/hublo.socket.d/50-hublo-install.conf \
         /etc/systemd/system/hublo-mdns.service /usr/local/bin/hublo \
         /usr/lib/hublo/hublo-mount /usr/lib/hublo/hublo-mdns \
-        /etc/sudoers.d/hublo /etc/polkit-1/rules.d/50-hublo.rules
+        /etc/sudoers.d/hublo /etc/polkit-1/rules.d/50-hublo.rules \
+        /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
     systemctl daemon-reload
     printf 'Hublo service and installed files removed. Configuration and data were preserved.\n'
     exit 0
@@ -124,6 +125,10 @@ install -m 0440 -o root -g root -- "$sudoers" /etc/sudoers.d/hublo
 install -m 0755 -o root -g root -- "$binary" /usr/local/bin/hublo
 install -m 0755 -o root -g root -- "$deploy_dir/hublo-mount" /usr/lib/hublo/hublo-mount
 install -m 0644 -o root -g root -- "$deploy_dir/50-hublo.rules" /etc/polkit-1/rules.d/50-hublo.rules
+if [[ $(pkaction --version) == *' 0.105'* ]]; then
+    install -d -m 0755 /etc/polkit-1/localauthority/50-local.d
+    install -m 0644 -o root -g root -- "$deploy_dir/50-hublo.pkla" /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
+fi
 install -m 0644 -o root -g root -- "$deploy_dir/hublo.service" /etc/systemd/system/hublo.service
 
 install -m 0644 -o root -g root -- "$deploy_dir/hublo-mdns.service" /etc/systemd/system/hublo-mdns.service

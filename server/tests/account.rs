@@ -31,6 +31,7 @@ struct Fixture {
 struct Session {
     cookie: String,
     key: String,
+    media: String,
 }
 
 impl Fixture {
@@ -133,7 +134,10 @@ async fn auth_session(response: Response) -> Session {
     let key = body["sessionKey"].as_str().unwrap().to_owned();
     assert_eq!(key.len(), 64);
     assert_ne!(key, cookie.split_once('=').unwrap().1);
-    Session { cookie, key }
+    let media = body["mediaKey"].as_str().unwrap().to_owned();
+    assert_eq!(media.len(), 64);
+    assert_ne!(media, key);
+    Session { cookie, key, media }
 }
 
 fn setup_payload(code: Option<String>) -> Value {
@@ -458,11 +462,14 @@ async fn raw_files_use_safe_headers_and_allow_cookie_only_media() {
         std::fs::write(fixture.data().join("files").join(file), b"example").unwrap();
         let result = fixture
             .send(
-                request(Method::GET, &format!("/api/files/raw?path=/home/{file}"))
-                    .header(header::COOKIE, &session.cookie)
-                    .header(header::RANGE, "bytes=0-3")
-                    .body(Body::empty())
-                    .unwrap(),
+                request(
+                    Method::GET,
+                    &format!("/api/files/raw?path=/home/{file}&mk={}", session.media),
+                )
+                .header(header::COOKIE, &session.cookie)
+                .header(header::RANGE, "bytes=0-3")
+                .body(Body::empty())
+                .unwrap(),
             )
             .await;
         assert_eq!(result.status(), StatusCode::PARTIAL_CONTENT);
@@ -618,10 +625,13 @@ async fn zip_and_upload_limits_apply_to_the_whole_selection() {
         std::fs::write(root.join(file), b"12345").unwrap();
     }
     let zip = |query: &str| {
-        request(Method::GET, &format!("/api/files/zip?{query}"))
-            .header(header::COOKIE, &session.cookie)
-            .body(Body::empty())
-            .unwrap()
+        request(
+            Method::GET,
+            &format!("/api/files/zip?{query}&mk={}", session.media),
+        )
+        .header(header::COOKIE, &session.cookie)
+        .body(Body::empty())
+        .unwrap()
     };
     for query in ["paths=/home/one.txt&paths=/home/two.txt", "paths=/home"] {
         let response = fixture.send(zip(query)).await;
@@ -668,5 +678,135 @@ async fn zip_and_upload_limits_apply_to_the_whole_selection() {
     assert_eq!(
         std::fs::read_to_string(root.join("uploaded.txt")).unwrap(),
         "x".repeat(100)
+    );
+}
+
+#[tokio::test]
+async fn file_urls_need_the_media_key_and_the_cookie() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    std::fs::write(fixture.data().join("files/secret.txt"), b"secret").unwrap();
+    let get = |path: String, cookie: bool| {
+        let mut builder = request(Method::GET, &path);
+        if cookie {
+            builder = builder.header(header::COOKIE, &session.cookie);
+        }
+        builder.body(Body::empty()).unwrap()
+    };
+    for path in [
+        "/api/files/raw?path=/home/secret.txt",
+        "/api/files/thumbnail?path=/home/secret.txt",
+        "/api/files/zip?paths=/home",
+    ] {
+        // Another service on the same host receives the cookie, and nothing else.
+        for key in [None, Some(&session.key)] {
+            let url = key.map_or_else(|| path.to_owned(), |key| format!("{path}&mk={key}"));
+            let response = fixture.send(get(url, true)).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        }
+        let response = fixture
+            .send(get(format!("{path}&mk={}", session.media), false))
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    // A session from before the upgrade gains its media key on the next signed-in request.
+    let pool = fixture.db().await;
+    sqlx::query("UPDATE sessions SET media_hash = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let url = format!("/api/files/raw?path=/home/secret.txt&mk={}", session.media);
+    let me = authenticated(Method::GET, ME, &session)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(fixture.send(me).await.status(), StatusCode::OK);
+    assert_eq!(fixture.send(get(url, true)).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn wrong_current_password_keeps_the_session() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let change = authenticated(Method::POST, "/api/account/password", &session)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"current":"not-the-password","new":"new-test-password"}).to_string(),
+        ))
+        .unwrap();
+    let response = fixture.send(change).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(response).await["error"]["code"], "wrong_password");
+    let me = authenticated(Method::GET, ME, &session)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(fixture.send(me).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn trash_stays_on_the_filesystem_of_the_item() {
+    let Ok(drive) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
+    let path = drive.path().to_owned();
+    let fixture = Fixture::new(|config| {
+        config.locations.push(hublo::config::LocationConfig {
+            id: "drive".into(),
+            name: "Drive".into(),
+            path,
+        });
+    })
+    .await;
+    use std::os::unix::fs::MetadataExt;
+    if std::fs::metadata(drive.path()).unwrap().dev()
+        == std::fs::metadata(fixture.data()).unwrap().dev()
+    {
+        return;
+    }
+    let session = fixture.setup().await;
+    let file = drive.path().join("movie.bin");
+    std::fs::write(&file, b"contents").unwrap();
+    let inode = std::fs::metadata(&file).unwrap().ino();
+    let send = |method: Method, path: &str, body: Value| {
+        authenticated(method, path, &session)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let trash = json!({"paths": ["/drive/movie.bin"]});
+    let response = fixture
+        .send(send(Method::POST, "/api/files/trash", trash.clone()))
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let list = fixture
+        .send(send(Method::GET, "/api/files/trash", Value::Null))
+        .await;
+    let id = json_body(list).await[0]["id"].as_str().unwrap().to_owned();
+    let stored = drive.path().join(".hublo-trash").join(&id);
+    assert_eq!(std::fs::metadata(&stored).unwrap().ino(), inode);
+    assert_eq!(
+        std::fs::read_dir(fixture.data().join("trash"))
+            .unwrap()
+            .count(),
+        0
+    );
+
+    let restore = send(
+        Method::POST,
+        "/api/files/trash/restore",
+        json!({"ids": [id]}),
+    );
+    assert_eq!(fixture.send(restore).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(std::fs::metadata(&file).unwrap().ino(), inode);
+
+    fixture
+        .send(send(Method::POST, "/api/files/trash", trash))
+        .await;
+    let empty = send(Method::DELETE, "/api/files/trash", json!({}));
+    assert_eq!(fixture.send(empty).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        std::fs::read_dir(drive.path().join(".hublo-trash"))
+            .unwrap()
+            .count(),
+        0
     );
 }

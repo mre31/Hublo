@@ -76,7 +76,7 @@ export async function mockRequest<T>(
   if (method === 'POST' && pathname === '/account/password') {
     const { current, new: nextPw } = body as { current: string; new: string };
     if (current !== mockDb.password) {
-      throw new ApiError(400, 'invalid_input', 'Current password is incorrect');
+      throw new ApiError(403, 'wrong_password', 'Current password is incorrect');
     }
     if (!nextPw || nextPw.length < 8) {
       throw new ApiError(400, 'invalid_input', 'Password must be at least 8 characters');

@@ -378,6 +378,8 @@ export const FilesWindow: React.FC = () => {
       invalidateFiles();
       setTimeout(() => dismissToast(toastId), 2600);
     } catch {
+      // Earlier batches may already be saved.
+      invalidateFiles();
       updateToast(toastId, {
         kind: 'error',
         title: t('files.uploadFailed'),
