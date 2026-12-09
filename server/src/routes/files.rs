@@ -155,11 +155,16 @@ struct DeleteTrash {
     ids: Option<Vec<String>>,
 }
 
+const MAX_SEARCH_RESULTS: usize = 1000;
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Search {
     q: String,
     path: Option<String>,
     limit: Option<usize>,
+    #[serde(default)]
+    show_hidden: bool,
 }
 
 #[derive(Deserialize)]
@@ -538,16 +543,41 @@ async fn raw(
     }
     let (location, path) = locate(&state, &query.path).await?;
     let file_path = path.clone();
-    let (file, size) = blocking(move || {
+    let (file, size, etag, modified) = blocking(move || {
         let node = location.open()?.resolve(&file_path)?;
-        Ok((node.read()?, node.metadata.len()))
+        let meta = &node.metadata;
+        let etag = format!(
+            "\"{:x}-{:x}-{:x}-{:x}\"",
+            meta.ino(),
+            meta.len(),
+            meta.mtime(),
+            meta.mtime_nsec()
+        );
+        let modified = chrono::DateTime::from_timestamp(meta.mtime(), 0)
+            .map(|time| time.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
+        Ok((node.read()?, meta.len(), etag, modified))
     })
     .await?;
     let mut file = tokio::fs::File::from_std(file);
     let mut headers = raw_headers(&path, query.download == Some(1));
-    let requested = request
-        .get(header::RANGE)
-        .filter(|_| !request.contains_key(header::IF_RANGE));
+    headers.insert(
+        header::ETAG,
+        HeaderValue::from_str(&etag).expect("valid etag"),
+    );
+    if let Some(value) = modified
+        .as_deref()
+        .and_then(|value| HeaderValue::from_str(value).ok())
+    {
+        headers.insert(header::LAST_MODIFIED, value);
+    }
+    // If-Range: honour Range only while the validator still matches.
+    let range_valid = request.get(header::IF_RANGE).is_none_or(|value| {
+        value.to_str().is_ok_and(|value| {
+            let value = value.trim();
+            value == etag || modified.as_deref() == Some(value)
+        })
+    });
+    let requested = request.get(header::RANGE).filter(|_| range_valid);
     let partial = if let Some(value) = requested {
         if let Some(ranges) = value.to_str().ok().and_then(|value| ranges(value, size)) {
             Some(ranges)
@@ -570,7 +600,11 @@ async fn raw(
     } else {
         None
     };
-    if method == Method::GET {
+    // Only the start of a playback counts as "recent"; seeks and chunk requests don't.
+    let starts_at_zero = partial
+        .as_ref()
+        .is_none_or(|ranges| ranges.first().is_some_and(|range| range.start == 0));
+    if method == Method::GET && starts_at_zero {
         record_recent(&state, &path.to_string()).await?;
     }
     let status = if partial.is_some() {
@@ -674,6 +708,11 @@ async fn thumbnail(
     if let Ok(bytes) = tokio::fs::read(&cached).await {
         return Ok(([(header::CONTENT_TYPE, "image/webp")], bytes).into_response());
     }
+    // A video that failed to render once is remembered so ffmpeg is not rerun on every request.
+    let failed = cached.with_extension("fail");
+    if video.is_some() && tokio::fs::try_exists(&failed).await.unwrap_or(false) {
+        return Err(AppError::not_found("Thumbnail unavailable"));
+    }
     let bytes = if let Some(format) = format {
         blocking(move || {
             let mut reader = image::ImageReader::with_format(BufReader::new(node.read()?), format);
@@ -718,13 +757,19 @@ async fn thumbnail(
         .await;
         match output {
             Ok(Ok(output)) if output.status.success() && !output.stdout.is_empty() => output.stdout,
-            _ => return Err(AppError::not_found("Thumbnail unavailable")),
+            _ => {
+                let _ = tokio::fs::write(&failed, b"").await;
+                return Err(AppError::not_found("Thumbnail unavailable"));
+            }
         }
     } else {
         return Err(AppError::not_found("Thumbnail unavailable"));
     };
+    // The cache is an optimisation: a failed write must not fail the request.
     let bytes = blocking(move || {
-        media::atomic_write(&cached, &bytes)?;
+        if let Err(error) = media::atomic_write(&cached, &bytes) {
+            tracing::warn!("thumbnail cache write failed: {error:?}");
+        }
         Ok(bytes)
     })
     .await?;
@@ -905,21 +950,35 @@ async fn upload(
                 ));
             }
         }
-        staged
-            .into_iter()
-            .map(
-                |StagedUpload {
-                     file,
-                     dir,
-                     path,
-                     name,
-                 }| {
-                    let name = paths::publish_upload(file, &dir, &name)?;
-                    let node = dir.child(OsStr::new(&name))?;
-                    Ok(entry(&node, &path.join(&name), video))
-                },
-            )
-            .collect::<Result<Vec<_>>>()
+        // All files are published or none: remove the earlier ones if a later one fails.
+        let mut published = Vec::new();
+        let mut entries = Vec::new();
+        for StagedUpload {
+            file,
+            dir,
+            path,
+            name,
+        } in staged
+        {
+            let result = paths::publish_upload(file, &dir, &name).and_then(|name| {
+                let node = dir.child(OsStr::new(&name))?;
+                let item = entry(&node, &path.join(&name), video);
+                Ok((name, item))
+            });
+            match result {
+                Ok((name, item)) => {
+                    entries.push(item);
+                    published.push((dir, name));
+                }
+                Err(error) => {
+                    for (dir, name) in published.into_iter().rev() {
+                        paths::remove_item(&dir, OsStr::new(&name));
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(entries)
     })
     .await?;
     for result in &uploaded {
@@ -1015,12 +1074,15 @@ async fn resolve_sources(
 }
 
 async fn transfer(state: AppState, data: Transfer, move_source: bool) -> Result<StatusCode> {
-    let _guard = state.0.file_changes.lock().await;
     let (dest_loc, dest_path) = locate(&state, &data.destination).await?;
     let sources = resolve_sources(&state, data.paths).await?;
+    // Copying is slow and invisible until published, so it runs before the global lock is taken.
+    // Moves are renames and are prepared under the lock like every other mutation.
+    let lock = state.0.file_changes.clone();
     blocking(move || {
         let dest = dest_loc.open()?.resolve(&dest_path)?;
         dest.dir()?;
+        let mut guard = move_source.then(|| lock.blocking_lock());
         let mut prepared = Vec::new();
         let mut names = HashSet::new();
         for (location, path) in sources {
@@ -1046,15 +1108,37 @@ async fn transfer(state: AppState, data: Transfer, move_source: bool) -> Result<
             if !names.insert(name.clone()) {
                 return Err(AppError::conflict("Multiple sources use the same filename"));
             }
-            prepared.push((node, parent, name));
-        }
-        for (node, parent, name) in prepared {
-            let name = OsStr::new(&name);
-            if move_source {
-                paths::move_item(&parent, name, &dest, name)?;
+            let staged = if move_source {
+                None
             } else {
-                paths::copy_item(&node, &dest, name)?;
+                Some(paths::stage_copy(&node, &dest)?)
+            };
+            prepared.push((parent, name, staged));
+        }
+        if guard.is_none() {
+            guard = Some(lock.blocking_lock());
+        }
+        let _guard = guard;
+        // Either every item lands or none does: undo what was already published on failure.
+        let mut done: Vec<(&Node, &String)> = Vec::new();
+        for (parent, name, staged) in &prepared {
+            let os = OsStr::new(name);
+            let result = match staged {
+                Some(staged) => paths::publish_copy(staged, &dest, os),
+                None => paths::move_item(parent, os, &dest, os),
+            };
+            if let Err(error) = result {
+                for (parent, name) in done.into_iter().rev() {
+                    let os = OsStr::new(name);
+                    if move_source {
+                        let _ = paths::move_item(&dest, os, parent, os);
+                    } else {
+                        paths::remove_item(&dest, os);
+                    }
+                }
+                return Err(error);
             }
+            done.push((parent, name));
         }
         Ok(StatusCode::NO_CONTENT)
     })
@@ -1201,19 +1285,41 @@ async fn trash(State(state): State<AppState>, ApiJson(data): ApiJson<Paths>) -> 
             .collect::<Vec<_>>())
     })
     .await?;
+    // Trashing several items is all-or-nothing: on failure, put back what was already moved.
+    let mut done: Vec<(Arc<Node>, Arc<Node>, TrashItem)> = Vec::new();
     for (parent, dest, item) in sources {
-        sqlx::query("INSERT INTO trash (id, name, original_path, kind, size, deleted_at) VALUES (?, ?, ?, ?, ?, ?)")
-            .bind(&item.id).bind(&item.name).bind(&item.original_path).bind(&item.kind)
-            .bind(item.size).bind(item.deleted_at).execute(&state.0.db).await?;
-        let id = item.id.clone();
-        if let Err(error) = blocking(move || {
-            paths::move_item(&parent, OsStr::new(&item.name), &dest, OsStr::new(&id))
-        })
-        .await
-        {
-            delete_metadata(&state, &item.id).await?;
+        let parent = Arc::new(parent);
+        let outcome = async {
+            sqlx::query("INSERT INTO trash (id, name, original_path, kind, size, deleted_at) VALUES (?, ?, ?, ?, ?, ?)")
+                .bind(&item.id).bind(&item.name).bind(&item.original_path).bind(&item.kind)
+                .bind(item.size).bind(&item.deleted_at).execute(&state.0.db).await?;
+            let (source, target, name, id) =
+                (parent.clone(), dest.clone(), item.name.clone(), item.id.clone());
+            let moved = blocking(move || {
+                paths::move_item(&source, OsStr::new(&name), &target, OsStr::new(&id))
+            })
+            .await;
+            if moved.is_err() {
+                delete_metadata(&state, &item.id).await?;
+            }
+            moved
+        }
+        .await;
+        if let Err(error) = outcome {
+            for (parent, dest, item) in done.into_iter().rev() {
+                let id = item.id.clone();
+                let name = item.name.clone();
+                let back = blocking(move || {
+                    paths::move_item(&dest, OsStr::new(&id), &parent, OsStr::new(&name))
+                })
+                .await;
+                if back.is_ok() {
+                    let _ = delete_metadata(&state, &item.id).await;
+                }
+            }
             return Err(error);
         }
+        done.push((parent, dest, item));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1280,7 +1386,18 @@ async fn restore(State(state): State<AppState>, ApiJson(data): ApiJson<Ids>) -> 
         plans
             .into_iter()
             .map(|(loc, path, trashed)| {
-                let (parent, leaf) = loc.open()?.parent(&path)?;
+                let root = loc.open()?;
+                // The original parent folder may have been deleted since; recreate it.
+                let (parent_path, _) = path.leaf()?;
+                if !parent_path.parts.is_empty() {
+                    let base = VirtualPath {
+                        id: path.id.clone(),
+                        parts: Vec::new(),
+                    };
+                    let names: Vec<&str> = parent_path.parts.iter().map(String::as_str).collect();
+                    root.make_dirs(&base, &names)?;
+                }
+                let (parent, leaf) = root.parent(&path)?;
                 match parent.child(OsStr::new(&leaf)) {
                     Ok(_) => return Err(AppError::conflict("Original path is occupied")),
                     Err(error) if error.status == StatusCode::NOT_FOUND => {}
@@ -1338,7 +1455,7 @@ async fn search(
     ApiQuery(query): ApiQuery<Search>,
 ) -> Result<Json<Vec<FileEntry>>> {
     let (loc, path) = locate(&state, query.path.as_deref().unwrap_or("/home")).await?;
-    let limit = query.limit.unwrap_or(200);
+    let limit = query.limit.unwrap_or(200).clamp(1, MAX_SEARCH_RESULTS);
     let video = state.0.ffmpeg.is_some();
     blocking(move || {
         let root = loc.open()?;
@@ -1364,6 +1481,9 @@ async fn search(
                 let Some(name) = visible_name(&child) else {
                     continue;
                 };
+                if !query.show_hidden && name.starts_with('.') {
+                    continue;
+                }
                 let path = path.join(&name);
                 let Ok(node) = root.resolve(&path) else {
                     continue;
