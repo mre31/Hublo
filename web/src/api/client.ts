@@ -7,6 +7,7 @@ import {
   AppStatus,
   AppUpdatePayload,
   BlockDevice,
+  DiskHealthReport,
   Container,
   ContainerStats,
   ImageUpdates,
@@ -507,6 +508,8 @@ export const api = {
     request<FileEntry>('PUT', '/files/content', { path, content }),
 
   // Storage
+  diskHealth: (force = false) =>
+    request<DiskHealthReport>('GET', `/storage/health${force ? '?force=true' : ''}`),
   storageDevices: () => request<BlockDevice[]>('GET', '/storage/devices'),
   mountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/mount`),
   unmountDevice: (id: string) => request<BlockDevice>('POST', `/storage/devices/${encodeURIComponent(id)}/unmount`),

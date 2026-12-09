@@ -246,6 +246,41 @@ export type TrashItem = {
   deletedAt: string;
 };
 
+export type HealthStatus = 'unknown' | 'ok' | 'warning' | 'critical';
+
+export type DiskFinding = {
+  code: string;
+  severity: HealthStatus;
+  value: number | null;
+};
+
+export type DiskHealth = {
+  id: string;
+  devPath: string;
+  model: string | null;
+  size: number;
+  kind: 'hdd' | 'ssd' | 'nvme' | 'unknown';
+  status: HealthStatus;
+  findings: DiskFinding[];
+  temperatureC: number | null;
+  powerOnHours: number | null;
+  percentageUsed: number | null;
+  reallocatedSectors: number | null;
+  pendingSectors: number | null;
+  checkedAt: string | null;
+  /** Shown from an earlier reading because the drive is asleep. */
+  stale: boolean;
+  error: 'standby' | 'unsupported' | 'failed' | null;
+};
+
+export type DiskHealthReport = {
+  available: boolean;
+  reason: 'not_installed' | 'helper_missing' | 'permission_denied' | 'failed' | null;
+  status: HealthStatus;
+  checkedAt: string | null;
+  disks: DiskHealth[];
+};
+
 export type BlockDevice = {
   id: string;
   devPath: string;

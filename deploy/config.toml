@@ -18,3 +18,6 @@ max_concurrent_zips = 2
 [mounts]
 network_root = "/mnt/hublo/net"
 mount_helper = "/usr/lib/hublo/hublo-mount"
+
+[smart]
+helper = "/usr/lib/hublo/hublo-smart"

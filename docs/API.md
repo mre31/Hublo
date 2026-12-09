@@ -264,6 +264,7 @@ Uploads stage to disk and publish after reading the multipart request. The confi
 ### Storage (external drives & network shares)
 | Method | Path | Body | Response |
 |---|---|---|---|
+| GET | `/api/storage/health[?force=true]` | | `{ available: boolean; reason: "not_installed" \| "helper_missing" \| "permission_denied" \| "failed" \| null; status: "unknown" \| "ok" \| "warning" \| "critical"; checkedAt: string \| null; disks: DiskHealth[] }`. SMART status of every physical disk (`sd*`, `vd*`, `nvme*`, `mmcblk*`), read through `sudo /usr/lib/hublo/hublo-smart <device>`. `DiskHealth` = `{ id, devPath, model, size, kind: "hdd"\|"ssd"\|"nvme"\|"unknown", status, findings: { code, severity, value }[], temperatureC, powerOnHours, percentageUsed, reallocatedSectors, pendingSectors, checkedAt, stale, error: "standby"\|"unsupported"\|"failed"\|null }`. Sleeping drives are not woken: their last reading is returned with `stale: true`. Cached 10 min (1 min while unavailable); `force=true` rereads at most every 30 s. |
 | GET | `/api/storage/devices` | | `BlockDevice[]` (partitions with a filesystem; system/root disks marked non-removable and not mountable) |
 | POST | `/api/storage/devices/:id/mount` | | `BlockDevice` (via udisks2) |
 | POST | `/api/storage/devices/:id/unmount` | | `BlockDevice` |
@@ -306,6 +307,9 @@ max_concurrent_zips = 2
 [mounts]
 network_root = "/mnt/hublo/net"
 mount_helper = "/usr/lib/hublo/hublo-mount"
+
+[smart]
+helper = "/usr/lib/hublo/hublo-smart"
 ```
 
 A reverse proxy must preserve the public `Host` header and forward WebSocket upgrade headers. Add proxy domains to `allowed_hosts`. Enable forwarded headers by listing the connecting proxy IP (or a CIDR block) in `trusted_proxies`. Hublo walks `X-Forwarded-For` from right to left past trusted addresses and uses the first untrusted address as the client. A trusted proxy must append the actual connecting address or replace the header. It must set or clear `X-Forwarded-Proto` to reflect the original scheme. The proxy's exact `https` value enables Secure cookies and requires HTTPS WebSocket origins.

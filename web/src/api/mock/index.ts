@@ -356,6 +356,9 @@ export async function mockRequest<T>(
   }
 
   // Storage
+  if (method === 'GET' && pathname === '/storage/health') {
+    return mockDb.getDiskHealth() as T;
+  }
   if (method === 'GET' && pathname === '/storage/devices') {
     return mockDb.blockDevices.map((d) => ({ ...d })) as T;
   }
