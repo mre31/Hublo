@@ -66,7 +66,7 @@ export const LiveUsageDialog: React.FC = () => {
   }, []);
 
   const { data: apps = [] } = useQuery({ queryKey: ['apps'], queryFn: api.apps });
-  const { data: stats = [], error: statsError } = useQuery({
+  const { data: stats = [], error: statsError, isPending: statsPending } = useQuery({
     queryKey: ['docker-stats'],
     queryFn: api.dockerStats,
     refetchInterval: 2500,
@@ -204,6 +204,10 @@ export const LiveUsageDialog: React.FC = () => {
                 ) : dockerUnavailable ? (
                   <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
                     {t('apps.dockerUnavailable')}
+                  </div>
+                ) : statsPending ? (
+                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                    {t('common.loading')}
                   </div>
                 ) : sortedStats.length === 0 ? (
                   <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
