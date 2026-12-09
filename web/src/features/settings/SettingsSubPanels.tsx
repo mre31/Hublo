@@ -18,6 +18,7 @@ import {
 import { api } from '../../api/client';
 import { ApiError, NetworkShare, Settings, SystemInfo, User, Wallpaper, WidgetId } from '../../api/types';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
 import { formatBytes, formatUptime, getWallpaperFallbackGradient } from '../../lib/format';
@@ -748,14 +749,16 @@ const NetworkSharesPanel: React.FC = () => {
             </div>
             <div>
               <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareProtocol')}</label>
-              <select
+              <Select
+                variant="field"
+                ariaLabel={t('settings.shareProtocol')}
                 value={kind}
-                onChange={(e) => setKind(e.target.value as 'smb' | 'nfs')}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
-              >
-                <option value="smb" className="bg-[#14151a]">SMB / CIFS</option>
-                <option value="nfs" className="bg-[#14151a]">NFS</option>
-              </select>
+                onChange={setKind}
+                options={[
+                  { value: 'smb', label: 'SMB / CIFS' },
+                  { value: 'nfs', label: 'NFS' },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareHost')}</label>
