@@ -28,6 +28,8 @@ const DEFAULT_SETTINGS: Settings = {
   fontScale: 1,
   highContrast: false,
   temperatureUnit: 'c',
+  appIconSize: 'medium',
+  appSpacing: 'normal',
 };
 
 function applyThemeTokens(settings: Settings, activeWallpaper?: Wallpaper | null) {

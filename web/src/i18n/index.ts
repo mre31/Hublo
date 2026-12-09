@@ -95,6 +95,17 @@ const tr = {
   'palette.sent': '{name}: komut gönderildi',
   'palette.done': '{name}: tamamlandı',
 
+  'settings.appGrid': 'Uygulama simgeleri',
+  'settings.appGridDesc': 'Ana ekrandaki simge boyutu ve aralığı',
+  'settings.appIconSize': 'Simge boyutu',
+  'settings.appIconSize.small': 'Küçük',
+  'settings.appIconSize.medium': 'Orta',
+  'settings.appIconSize.large': 'Büyük',
+  'settings.appSpacing': 'Aralık',
+  'settings.appSpacing.tight': 'Sık',
+  'settings.appSpacing.normal': 'Normal aralık',
+  'settings.appSpacing.wide': 'Geniş',
+
   // Auth & Onboarding
   'auth.signIn': 'Giriş yap',
   'auth.signingIn': 'Giriş yapılıyor…',
@@ -442,6 +453,17 @@ const en: Record<TranslationKey, string> = {
   'palette.confirm': 'Press Enter again to confirm',
   'palette.sent': '{name}: command sent',
   'palette.done': '{name}: done',
+
+  'settings.appGrid': 'App icons',
+  'settings.appGridDesc': 'Icon size and spacing on the home screen',
+  'settings.appIconSize': 'Icon size',
+  'settings.appIconSize.small': 'Small',
+  'settings.appIconSize.medium': 'Medium',
+  'settings.appIconSize.large': 'Large',
+  'settings.appSpacing': 'Spacing',
+  'settings.appSpacing.tight': 'Tight',
+  'settings.appSpacing.normal': 'Normal spacing',
+  'settings.appSpacing.wide': 'Wide',
 
   // Auth & Onboarding
   'auth.signIn': 'Sign in',

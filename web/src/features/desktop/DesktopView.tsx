@@ -24,6 +24,10 @@ import { formatBytesCompact, formatRate, formatTemp } from '../../lib/format';
 import { barColor, tempColor } from '../../lib/level';
 import { HomeHeader } from './HomeHeader';
 
+const ICON_PX = { small: 68, medium: 84, large: 96 };
+/** Smallest space between two icons; the rest of the row is shared out evenly. */
+const GAP_PX = { tight: 16, normal: 28, wide: 56 };
+
 const NET_DOWN = '#199e70';
 const NET_UP = '#3987e5';
 
@@ -319,6 +323,8 @@ export const DesktopView: React.FC<{
     : [];
 
   const activeWidgets = settings.widgets.slice(0, 4);
+  const iconPx = ICON_PX[settings.appIconSize] ?? ICON_PX.medium;
+  const gapPx = GAP_PX[settings.appSpacing] ?? GAP_PX.normal;
 
   return (
     <main
@@ -394,8 +400,14 @@ export const DesktopView: React.FC<{
                 })}
               </div>
             )}
-            {/* The negative margin puts the outer icons flush with the widget cards: (tile - 68px icon) / 2. */}
-            <div className="-mx-3 sm:-mx-[18px] grid grid-cols-[repeat(3,92px)] sm:grid-cols-[repeat(5,104px)] md:grid-cols-[repeat(6,104px)] justify-between gap-y-6">
+            {/* Outer icons sit flush with the widget cards: columns are exactly one icon wide. */}
+            <div
+              className="grid justify-between gap-y-5"
+              style={{
+                gridTemplateColumns: `repeat(auto-fill, ${iconPx}px)`,
+                columnGap: `min(${gapPx}px, 6vw)`,
+              }}
+            >
               {shownApps.map((app) => {
                 // Only problems are marked: a healthy or unchecked app looks plain.
                 const down = app.healthCheck && statusMap.get(app.id)?.status === 'down';
@@ -410,13 +422,13 @@ export const DesktopView: React.FC<{
                     whileTap={{ scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                     title={[app.name, app.description, down && t('desktop.statusDown')].filter(Boolean).join(' — ')}
-                    className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
+                    className="group flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl"
                   >
                     <div className="relative">
                       <AppIconView
                         icon={app.icon}
                         name={app.name}
-                        size={68}
+                        size={iconPx}
                         className={`transition duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)] ${
                           down ? 'opacity-45' : ''
                         }`}
@@ -429,7 +441,10 @@ export const DesktopView: React.FC<{
                         />
                       )}
                     </div>
-                    <span className={`mt-2.5 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
+                    {/* The name may be wider than the icon and spills evenly to both sides. */}
+                    <span
+                      style={{ width: iconPx + Math.min(gapPx - 4, 24) }}
+                      className={`mt-2 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
                       {app.name}
                     </span>
                   </motion.a>

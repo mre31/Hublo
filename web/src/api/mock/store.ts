@@ -115,6 +115,8 @@ class MockDatabase {
     fontScale: 1,
     highContrast: false,
     temperatureUnit: 'c',
+    appIconSize: 'medium',
+    appSpacing: 'normal',
   };
 
   wallpapers: Wallpaper[] = [
