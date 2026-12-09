@@ -323,7 +323,7 @@ export const DesktopView: React.FC<{
   return (
     <main
       aria-hidden={hasActiveWindow}
-      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-32 transition-all duration-300 ${
+      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-all duration-300 ${
         hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
     >
@@ -375,7 +375,7 @@ export const DesktopView: React.FC<{
         ) : (
           <>
             {pills.length > 0 && (
-              <div className="mb-6 flex flex-wrap justify-center gap-2">
+              <div className="mb-6 flex flex-wrap justify-start gap-2">
                 {pills.map((pill) => {
                   const active = (activeGroup?.key ?? null) === pill.key;
                   return (

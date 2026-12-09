@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Play, RotateCw, Search, Square } from 'lucide-react';
 import { api } from '../../api/client';
@@ -8,7 +8,6 @@ import { ApiError } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { useToast } from '../../components/ui/toastContext';
 import { TranslationKey, useI18n } from '../../i18n';
-import { PALETTE_EVENT } from './paletteEvents';
 
 type Command = {
   id: string;
@@ -45,9 +44,10 @@ const isTextField = (el: Element) =>
 
 export const CommandPalette: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const { t } = useI18n();
+  const { pathname } = useLocation();
 
   useEffect(() => {
-    const show = () => setOpen(true);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : document.body;
@@ -60,14 +60,26 @@ export const CommandPalette: React.FC = () => {
       setOpen((v) => (shortcut ? !v : true));
     };
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener(PALETTE_EVENT, show);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener(PALETTE_EVENT, show);
-    };
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  return open ? <PaletteDialog onClose={() => setOpen(false)} /> : null;
+  return (
+    <>
+      {/* Faded search bar just above the dock, on the home page only. */}
+      {pathname === '/' && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="hublo-glass-card fixed bottom-[96px] sm:bottom-[108px] left-1/2 -translate-x-1/2 z-30 flex w-[min(340px,calc(100vw-48px))] items-center gap-2 rounded-full px-4 py-2 text-[13px] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="flex-1 truncate text-left">{t('palette.hint')}</span>
+          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
+        </button>
+      )}
+      {open && <PaletteDialog onClose={() => setOpen(false)} />}
+    </>
+  );
 };
 
 const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {

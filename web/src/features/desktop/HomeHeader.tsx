@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
 import { api } from '../../api/client';
 import { AppStatus, User } from '../../api/types';
 import { useI18n } from '../../i18n';
 import { greetingKey } from '../../lib/format';
-import { openCommandPalette } from './paletteEvents';
 
 export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ user, statuses }) => {
   const { t, lang } = useI18n();
@@ -57,15 +55,6 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ us
         <p className="mt-0.5 min-h-5 text-[13px] text-white/65 desktop-text-shadow">
           {sentence && `${sentence.charAt(0).toLocaleUpperCase(locale)}${sentence.slice(1)}.`}
         </p>
-        <button
-          type="button"
-          onClick={openCommandPalette}
-          className="hublo-glass-card mt-2.5 flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] text-white/65 hover:text-white cursor-pointer"
-        >
-          <Search className="h-3.5 w-3.5" />
-          {t('palette.hint')}
-          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
-        </button>
       </motion.div>
 
       <motion.header
