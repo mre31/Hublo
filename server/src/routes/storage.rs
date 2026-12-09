@@ -619,9 +619,26 @@ async fn update_share(
                 .find_map(|line| line.strip_prefix("password="))
         });
     let supplied_password = patch.password.map(Nullable::into_option);
+    let destination_changed = previous.host != share.host || previous.share != share.share;
+    if share.kind == "smb"
+        && destination_changed
+        && old_password.is_some_and(|value| !value.is_empty())
+        && share.username.is_some()
+        && supplied_password
+            .as_ref()
+            .and_then(|value| value.as_deref())
+            .is_none_or(str::is_empty)
+    {
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "share_password_required",
+            "Enter the SMB password again when changing the host or share name",
+        ));
+    }
     let password = match &supplied_password {
         Some(value) => value.as_deref(),
-        None => old_password,
+        None if !destination_changed => old_password,
+        None => None,
     };
     validate(&share, password)?;
     let new_credentials = credentials(&share, password);

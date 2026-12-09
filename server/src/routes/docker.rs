@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
-        Path, WebSocketUpgrade,
+        Path, State, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
     http::StatusCode,
@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppState,
+    auth::Session,
     error::{ApiQuery, AppError, Result},
     timestamp,
 };
@@ -298,6 +299,8 @@ async fn restart(Path(id): Path<String>) -> Result<StatusCode> {
 }
 
 async fn logs(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
     Path(id): Path<String>,
     ApiQuery(query): ApiQuery<LogQuery>,
     ws: WebSocketUpgrade,
@@ -308,7 +311,7 @@ async fn logs(
         .await
         .map_err(docker_error)?;
     let tail = query.tail.unwrap_or(200).to_string();
-    Ok(ws.on_upgrade(move |mut socket| async move {
+    Ok(session.upgrade(state, ws, move |mut socket| async move {
         stream_logs(&mut socket, docker, id, tail).await;
         let _ =
             tokio::time::timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;

@@ -1,12 +1,17 @@
-import { ApiError } from '../types';
+import type { Terminal } from '@xterm/xterm';
+import { ApiError, type NetworkShareCreatePayload, type Usage } from '../types';
 import { mockDb } from './store';
+
+const MOCK_SETUP_CODE = 'MOCK-DEMO-CODE-2345';
+export const initialSessionKey = mockDb.loggedIn ? mockDb.sessionKey : null;
 
 const delay = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function mockRequest<T>(
   method: string,
   path: string,
-  body?: unknown,
+  body: unknown,
+  key: string | null,
 ): Promise<T> {
   await delay(40);
   const url = new URL(path, 'http://mock.local');
@@ -18,32 +23,31 @@ export async function mockRequest<T>(
     return { ok: true, version: mockDb.systemInfo.hubloVersion } as T;
   }
   if (method === 'GET' && pathname === '/setup/status') {
-    return { needsSetup: mockDb.needsSetup, wallpaper: mockDb.wallpapers.find((w) => w.id === mockDb.settings.wallpaper) ?? mockDb.wallpapers[0] ?? null } as T;
+    return { needsSetup: mockDb.needsSetup, setupCodeRequired: mockDb.needsSetup, wallpaper: mockDb.wallpapers.find((w) => w.id === mockDb.settings.wallpaper) ?? mockDb.wallpapers[0] ?? null } as T;
   }
   if (method === 'POST' && pathname === '/setup') {
     if (!mockDb.needsSetup) {
       throw new ApiError(409, 'already_setup', 'Already configured');
     }
     const payload = body as Parameters<typeof mockDb.setup>[0];
+    if (payload.setupCode?.trim().toUpperCase() !== MOCK_SETUP_CODE) {
+      throw new ApiError(403, 'forbidden', 'The setup code is missing or incorrect');
+    }
     if (!payload.password || payload.password.length < 8) {
       throw new ApiError(400, 'invalid_input', 'Password must be at least 8 characters');
     }
-    return mockDb.setup(payload) as T;
+    const user = mockDb.setup(payload);
+    return { ...user, sessionKey: mockDb.issueSession() } as T;
   }
   if (method === 'POST' && pathname === '/auth/login') {
     const { username, password } = body as { username: string; password: string };
     if (username.trim().toLowerCase() !== mockDb.user.username.toLowerCase() || password !== mockDb.password) {
       throw new ApiError(401, 'unauthorized', 'Invalid credentials');
     }
-    mockDb.loggedIn = true;
-    return { ...mockDb.user } as T;
+    return { ...mockDb.user, sessionKey: mockDb.issueSession() } as T;
   }
-  if (method === 'GET' && pathname === '/wallpapers') {
-    return [...mockDb.wallpapers] as T;
-  }
-
   // Auth gate for everything else
-  if (!mockDb.loggedIn) {
+  if (!mockDb.loggedIn || key !== mockDb.sessionKey) {
     throw new ApiError(401, 'unauthorized', 'Authentication required');
   }
 
@@ -53,7 +57,7 @@ export async function mockRequest<T>(
     return undefined as T;
   }
   if (method === 'GET' && pathname === '/auth/me') {
-    return { ...mockDb.user } as T;
+    return { ...mockDb.user, sessionKey: mockDb.sessionKey } as T;
   }
   if (method === 'PATCH' && pathname === '/account') {
     const { displayName } = body as { displayName?: string };
@@ -167,6 +171,9 @@ export async function mockRequest<T>(
   if (method === 'POST' && pathname === '/apps/icons') {
     const fd = body as FormData;
     const file = fd.get('file') as File | null;
+    if (file && !['image/png', 'image/webp', 'image/jpeg'].includes(file.type)) {
+      throw new ApiError(400, 'invalid_input', 'Upload a PNG, WebP, or JPG icon. SVG uploads are unsupported.');
+    }
     if (!file) throw new ApiError(400, 'invalid_input', 'No icon file');
     return { url: URL.createObjectURL(file) } as T;
   }
@@ -352,7 +359,16 @@ export async function mockRequest<T>(
     const id = pathname.slice('/storage/shares/'.length);
     const share = mockDb.networkShares.find((s) => s.id === id);
     if (!share) throw new ApiError(404, 'not_found', 'Share not found');
-    Object.assign(share, body);
+    const { password, ...patch } = body as Partial<NetworkShareCreatePayload>;
+    const next = { ...share, ...patch };
+    const destinationChanged = next.host !== share.host || next.share !== share.share;
+    if (destinationChanged && next.kind === 'smb' && next.username
+        && mockDb.sharePasswords.get(id) && !password) {
+      throw new ApiError(400, 'share_password_required', 'Enter the SMB password again when changing the host or share name');
+    }
+    if (next.kind !== 'smb' || !next.username || password === null) mockDb.sharePasswords.delete(id);
+    else if (password !== undefined) mockDb.sharePasswords.set(id, password);
+    Object.assign(share, next);
     return { ...share } as T;
   }
   if (method === 'POST' && pathname.startsWith('/storage/shares/')) {
@@ -404,4 +420,89 @@ export async function mockUploadFiles(
   const res = mockDb.uploadFiles(dirPath, files);
   onProgress?.(100);
   return res;
+}
+
+export function connectTerminal(term: Terminal): () => void {
+  const prompt = () =>
+    `\x1b[32m${mockDb.user.username}@${mockDb.systemInfo.hostname}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+  term.writeln(`\x1b[1;32mHublo Shell\x1b[0m — ${mockDb.systemInfo.os} (${mockDb.systemInfo.kernel})`);
+  term.writeln('Mock terminal mode active. Type \x1b[36mhelp\x1b[0m for sample commands.\r\n');
+  term.write(prompt());
+
+  let buffer = '';
+  const disp = term.onData((data) => {
+    for (const ch of data) {
+      if (ch === '\r') {
+        term.write('\r\n');
+        const cmd = buffer.trim();
+        buffer = '';
+        if (cmd === 'help') {
+          term.writeln('Available mock commands: help, ls, whoami, uname -a, uptime, docker ps, date, clear');
+        } else if (cmd === 'ls') {
+          term.writeln('Apps  Backups  Documents  Downloads  Music  Photos  Videos');
+        } else if (cmd === 'whoami') {
+          term.writeln(mockDb.user.username);
+        } else if (cmd.startsWith('uname')) {
+          term.writeln(`Linux ${mockDb.systemInfo.hostname} ${mockDb.systemInfo.kernel} x86_64 GNU/Linux`);
+        } else if (cmd === 'uptime') {
+          term.writeln(' up 41 days,  6:22,  1 user,  load average: 0.42, 0.38, 0.31');
+        } else if (cmd === 'docker ps') {
+          term.writeln('CONTAINER ID   IMAGE                                        STATUS');
+          for (const c of mockDb.containers.filter((x) => x.state === 'running')) {
+            term.writeln(`${c.id.padEnd(15)}${c.image.slice(0, 42).padEnd(45)}${c.status}`);
+          }
+        } else if (cmd === 'date') {
+          term.writeln(new Date().toString());
+        } else if (cmd === 'clear') {
+          term.clear();
+        } else if (cmd) {
+          term.writeln(`echo: ${cmd}`);
+        }
+        term.write(prompt());
+      } else if (ch === '\u007f') {
+        if (buffer.length > 0) {
+          buffer = buffer.slice(0, -1);
+          term.write('\b \b');
+        }
+      } else if (ch === '\u0003') {
+        buffer = '';
+        term.write('^C\r\n' + prompt());
+      } else if (ch >= ' ') {
+        buffer += ch;
+        term.write(ch);
+      }
+    }
+  });
+  return () => disp.dispose();
+}
+
+export function subscribeUsage(onUsage: (usage: Usage) => void): () => void {
+  onUsage(mockDb.getUsage());
+  const id = setInterval(() => {
+    if (mockDb.loggedIn) {
+      onUsage(mockDb.getUsage());
+    }
+  }, 2000);
+  return () => clearInterval(id);
+}
+
+export function subscribeLogs(containerId: string, onLine: (line: string) => void, onStatus?: (connected: boolean) => void): () => void {
+  onStatus?.(true);
+  const c = mockDb.containers.find((x) => x.id === containerId || x.name === containerId);
+  const name = c?.name ?? containerId;
+  const initial = [
+    `${new Date(Date.now() - 45000).toISOString()} [${name}] INFO  Service initialized cleanly`,
+    `${new Date(Date.now() - 32000).toISOString()} [${name}] INFO  Listening on configured port(s)`,
+    `${new Date(Date.now() - 18000).toISOString()} [${name}] INFO  Healthcheck passed (200 OK)`,
+    `${new Date(Date.now() - 4000).toISOString()} [${name}] INFO  Worker pool ready (4 threads)`,
+  ];
+  initial.forEach(onLine);
+  let n = 1;
+  const id = setInterval(() => {
+    onLine(`${new Date().toISOString()} [${name}] DEBUG Heartbeat #${n++} — latency ${(4 + Math.random() * 11).toFixed(1)}ms`);
+  }, 2600);
+  return () => {
+    clearInterval(id);
+    onStatus?.(false);
+  };
 }

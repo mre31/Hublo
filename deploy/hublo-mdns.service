@@ -1,0 +1,16 @@
+[Unit]
+Description=Hublo multicast DNS alias
+After=avahi-daemon.service
+Wants=avahi-daemon.service
+
+[Service]
+User=hublo
+Group=hublo
+Environment=HUBLO_CONFIG=/etc/hublo/config.toml
+ExecStart=/usr/bin/python3 -u /usr/lib/hublo/hublo-mdns
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

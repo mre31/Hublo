@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""Publish Hublo's alias through the host's Avahi daemon."""
+import ipaddress
+import json
+import re
+import socket
+import subprocess
+import time
+
+import dbus
+
+AVAHI = "org.freedesktop.Avahi"
+PROTOCOL_UNSPECIFIED = -1
+PUBLISH_NO_REVERSE = 16
+ENTRY_GROUP_COLLISION = 3
+ENTRY_GROUP_FAILURE = 4
+VIRTUAL_INTERFACES = ("docker", "veth", "virbr", "cni", "flannel", "podman", "lxc")
+
+
+def addresses(listen):
+    interfaces = json.loads(subprocess.check_output(["ip", "-j", "address", "show", "up"]))
+    found = set()
+    for interface in interfaces:
+        name = interface["ifname"]
+        if ("MULTICAST" not in interface["flags"] or name.startswith(VIRTUAL_INTERFACES)
+                or re.fullmatch(r"br-[0-9a-f]{12}", name)):
+            continue
+        for info in interface.get("addr_info", []):
+            address = ipaddress.ip_address(info["local"])
+            if info.get("scope") not in ("global", "link"):
+                continue
+            if any(info.get(flag) for flag in ("tentative", "deprecated", "temporary", "dadfailed")):
+                continue
+            if listen.is_unspecified or address == listen:
+                found.add((interface["ifindex"], str(address)))
+    return sorted(found)
+
+
+def publish(bus):
+    listen, label, _ = subprocess.check_output(
+        ["/usr/local/bin/hublo", "--print-install-config"], text=True
+    ).splitlines()
+    listen = ipaddress.ip_address(listen.rsplit(":", 1)[0].strip("[]"))
+    alias = f"{label}.local"
+    if socket.gethostname().rstrip(".").lower() in (label.lower(), alias.lower()):
+        print(f"Avahi already publishes the host name {alias}")
+        return
+
+    group = None
+    previous = None
+    while True:
+        try:
+            current = addresses(listen)
+            if current != previous:
+                if group is not None:
+                    group.Free()
+                    group = None
+                if current:
+                    server = dbus.Interface(bus.get_object(AVAHI, "/"), AVAHI + ".Server")
+                    path = server.EntryGroupNew()
+                    group = dbus.Interface(bus.get_object(AVAHI, path), AVAHI + ".EntryGroup")
+                    for interface, address in current:
+                        group.AddAddress(interface, PROTOCOL_UNSPECIFIED, PUBLISH_NO_REVERSE, alias, address)
+                    group.Commit()
+                previous = current
+            if group is not None and group.GetState() in (ENTRY_GROUP_COLLISION, ENTRY_GROUP_FAILURE):
+                print(f"Could not publish {alias}: Avahi reported a name collision or publication failure")
+                group.Free()
+                group = None
+                previous = None
+                time.sleep(30)
+                continue
+        except dbus.DBusException as error:
+            print(f"Could not publish {alias}: {error}")
+            if group is not None:
+                try:
+                    group.Free()
+                except dbus.DBusException:
+                    pass
+            group = None
+            previous = None
+            time.sleep(30)
+            continue
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    publish(dbus.SystemBus())

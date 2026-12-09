@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         State, WebSocketUpgrade,
         ws::{Message, WebSocket},
@@ -16,6 +16,7 @@ use tokio::{process::Command, sync::watch};
 
 use crate::{
     AppState,
+    auth::Session,
     error::{ApiJson, ApiQuery, AppError, Result, blocking},
     nonempty,
     services::usage::Usage,
@@ -76,7 +77,9 @@ async fn info(State(state): State<AppState>) -> Result<Json<SystemInfo>> {
             .flat_map(|(_, network)| network.ip_networks().iter())
             .map(|entry| entry.addr)
             .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
-            .filter(|ip| !matches!(ip, std::net::IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfe80))
+            .filter(
+                |ip| !matches!(ip, std::net::IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfe80),
+            )
             .collect();
         let mut ips: Vec<_> = ips.into_iter().collect();
         ips.sort_by_key(ip_rank);
@@ -118,9 +121,13 @@ async fn usage(State(state): State<AppState>) -> Json<Usage> {
     Json(state.0.usage.borrow().clone())
 }
 
-async fn stream(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
+async fn stream(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+    ws: WebSocketUpgrade,
+) -> Response {
     let receiver = state.0.usage.subscribe();
-    ws.on_upgrade(|socket| stream_usage(socket, receiver))
+    session.upgrade(state, ws, |socket| stream_usage(socket, receiver))
 }
 
 async fn stream_usage(mut socket: WebSocket, mut receiver: watch::Receiver<Usage>) {
@@ -213,9 +220,11 @@ async fn logs(
 
 /// Docker bridges, veth pairs and similar never carry the address users type in a browser.
 fn is_virtual_interface(name: &str) -> bool {
-    ["docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxc"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    [
+        "docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxc",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 /// LAN (RFC 1918) IPv4 first, then other IPv4 (e.g. Tailscale 100.64/10), then IPv6.

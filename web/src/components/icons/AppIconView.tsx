@@ -62,6 +62,7 @@ export const AppIconView: React.FC<{
       >
         <img
           src={src}
+          referrerPolicy="no-referrer"
           alt={name}
           draggable={false}
           className="h-[72%] w-[72%] object-contain select-none"

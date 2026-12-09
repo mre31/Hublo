@@ -420,16 +420,9 @@ async fn upload_icon(
                 format.extensions_str()[0]
             }
             _ => {
-                let svg = std::str::from_utf8(&bytes)
-                    .ok()
-                    .and_then(|text| roxmltree::Document::parse(text).ok());
-                if svg
-                    .as_ref()
-                    .is_none_or(|svg| svg.root_element().tag_name().name() != "svg")
-                {
-                    return Err(AppError::invalid("Expected PNG, SVG, WebP, or JPG"));
-                }
-                "svg"
+                return Err(AppError::invalid(
+                    "Upload a PNG, WebP, or JPG icon. SVG uploads are unsupported.",
+                ));
             }
         };
         Ok((ext, bytes))

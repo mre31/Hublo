@@ -1,0 +1,8 @@
+[Unit]
+Description=Hublo HTTP listener
+
+[Socket]
+ListenStream=8420
+
+[Install]
+WantedBy=sockets.target

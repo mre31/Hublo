@@ -297,7 +297,11 @@ impl Root {
             match self.resolve(&path) {
                 Ok(next) => node = next,
                 Err(error) if error.status == axum::http::StatusCode::NOT_FOUND => {
-                    mkdir(&node, name)?;
+                    match mkdir(&node, name) {
+                        Ok(()) => {}
+                        Err(error) if error.status == axum::http::StatusCode::CONFLICT => {}
+                        Err(error) => return Err(error),
+                    }
                     node = self.resolve(&path)?;
                 }
                 Err(error) => return Err(error),

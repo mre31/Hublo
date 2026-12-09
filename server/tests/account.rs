@@ -1,4 +1,8 @@
-use std::net::{Ipv4Addr, SocketAddr};
+use std::{
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    os::unix::fs::PermissionsExt,
+    time::Duration,
+};
 
 use axum::{
     Router,
@@ -7,43 +11,101 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     response::Response,
 };
+use futures_util::StreamExt;
 use hublo::{AppState, config::Config, router};
 use serde_json::{Value, json};
+use tokio_tungstenite::{connect_async, tungstenite::client::IntoClientRequest};
 use tower::ServiceExt;
 
 const SETUP: &str = "/api/setup";
 const LOGIN: &str = "/api/auth/login";
 const ME: &str = "/api/auth/me";
+const LOGOUT: &str = "/api/auth/logout";
 const IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 13);
 
-async fn request(
-    app: &Router,
-    method: Method,
-    path: &str,
-    body: Option<Value>,
-    cookie: Option<&str>,
-    guard: Option<&str>,
-) -> Response {
-    let mut request = Request::builder()
+struct Fixture {
+    dir: tempfile::TempDir,
+    app: Router,
+}
+
+struct Session {
+    cookie: String,
+    key: String,
+}
+
+impl Fixture {
+    async fn new(configure: impl FnOnce(&mut Config)) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::development(dir.path().join("data"));
+        configure(&mut config);
+        let app = router(AppState::new(config, Default::default()).await.unwrap());
+        Self { dir, app }
+    }
+
+    async fn send(&self, request: Request<Body>) -> Response {
+        self.app.clone().oneshot(request).await.unwrap()
+    }
+
+    fn data(&self) -> std::path::PathBuf {
+        self.dir.path().join("data")
+    }
+
+    fn setup_token(&self) -> String {
+        std::fs::read_to_string(self.data().join("setup-token"))
+            .unwrap()
+            .trim()
+            .to_owned()
+    }
+
+    async fn setup(&self) -> Session {
+        let result = self
+            .send(json_request(SETUP, setup_payload(Some(self.setup_token()))))
+            .await;
+        auth_session(result).await
+    }
+
+    async fn login(&self) -> Session {
+        let result = self
+            .send(json_request(
+                LOGIN,
+                json!({"username":"tester","password":"test-password"}),
+            ))
+            .await;
+        auth_session(result).await
+    }
+
+    async fn db(&self) -> sqlx::SqlitePool {
+        let options =
+            sqlx::sqlite::SqliteConnectOptions::new().filename(self.data().join("hublo.db"));
+        sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap()
+    }
+}
+
+fn request(method: Method, path: &str) -> axum::http::request::Builder {
+    Request::builder()
         .method(method)
         .uri(path)
-        .extension(ConnectInfo(SocketAddr::from((IP, 42000))));
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    if let Some(value) = guard {
-        request = request.header("x-hublo", value);
-    }
-    let body = if let Some(body) = body {
-        request = request.header(header::CONTENT_TYPE, "application/json");
-        Body::from(body.to_string())
-    } else {
-        Body::empty()
-    };
-    app.clone()
-        .oneshot(request.body(body).unwrap())
-        .await
+        .header(header::HOST, "hublo.local:8420")
+        .extension(ConnectInfo(SocketAddr::from((IP, 42000))))
+}
+
+fn json_request(path: &str, body: Value) -> Request<Body> {
+    request(Method::POST, path)
+        .header("x-hublo", "1")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
         .unwrap()
+}
+
+fn authenticated(method: Method, path: &str, session: &Session) -> axum::http::request::Builder {
+    request(method, path)
+        .header(header::COOKIE, &session.cookie)
+        .header("x-hublo-key", &session.key)
+        .header("x-hublo", "1")
 }
 
 async fn json_body(response: Response) -> Value {
@@ -61,90 +123,116 @@ fn cookie(response: &Response) -> String {
     cookie
 }
 
-fn setup_payload() -> Value {
+async fn auth_session(response: Response) -> Session {
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let cookie = cookie(&response);
+    let body = json_body(response).await;
+    assert_eq!(body["username"], "tester");
+    assert_eq!(body["displayName"], "Hublo Tester");
+    let key = body["sessionKey"].as_str().unwrap().to_owned();
+    assert_eq!(key.len(), 64);
+    assert_ne!(key, cookie.split_once('=').unwrap().1);
+    Session { cookie, key }
+}
+
+fn setup_payload(code: Option<String>) -> Value {
     json!({
         "language": "en",
         "displayName": "Hublo Tester",
         "username": "tester",
         "password": "test-password",
-        "deviceName": "Test Hublo"
+        "deviceName": "Test Hublo",
+        "setupCode": code,
     })
 }
 
-async fn app() -> (tempfile::TempDir, Router) {
-    let dir = tempfile::tempdir().unwrap();
-    let app = router(
-        AppState::new(
-            Config::development(dir.path().join("data")),
-            Default::default(),
+#[tokio::test]
+async fn setup_requires_code_and_consumes_it() {
+    let fixture = Fixture::new(|_| {}).await;
+    let status = fixture
+        .send(
+            request(Method::GET, "/api/setup/status")
+                .body(Body::empty())
+                .unwrap(),
         )
-        .await
-        .unwrap(),
+        .await;
+    let status = json_body(status).await;
+    assert_eq!(status["needsSetup"], true);
+    assert_eq!(status["setupCodeRequired"], true);
+    assert_eq!(status["wallpaper"]["id"], "forest");
+    let path = fixture.data().join("setup-token");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
     );
-    (dir, app)
+    for code in [None, Some("wrong-code".into())] {
+        let setup = fixture.send(json_request(SETUP, setup_payload(code))).await;
+        assert_eq!(setup.status(), StatusCode::FORBIDDEN);
+        assert!(path.exists());
+    }
+    let code = fixture.setup_token();
+    fixture.setup().await;
+    assert!(!path.exists());
+    let repeat = fixture
+        .send(json_request(SETUP, setup_payload(Some(code))))
+        .await;
+    assert_eq!(repeat.status(), StatusCode::CONFLICT);
+    assert_eq!(json_body(repeat).await["error"]["code"], "already_setup");
+    let status = fixture
+        .send(
+            request(Method::GET, "/api/setup/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    let status = json_body(status).await;
+    assert_eq!(status["needsSetup"], false);
+    assert_eq!(status["setupCodeRequired"], false);
 }
 
 #[tokio::test]
 async fn account_lifecycle_and_sliding_sessions() {
-    let (dir, app) = app().await;
-    let status = request(&app, Method::GET, "/api/setup/status", None, None, None).await;
-    let status = json_body(status).await;
-    assert_eq!(status["needsSetup"], json!(true));
-    assert_eq!(status["wallpaper"]["id"], json!("forest"));
-    assert_eq!(
-        request(&app, Method::GET, ME, None, None, None)
+    let fixture = Fixture::new(|_| {}).await;
+    let initial = fixture.setup().await;
+    let pool = fixture.db().await;
+    let (token_hash, key_hash): (Vec<u8>, Vec<u8>) =
+        sqlx::query_as("SELECT token_hash, key_hash FROM sessions")
+            .fetch_one(&pool)
             .await
-            .status(),
-        StatusCode::UNAUTHORIZED
+            .unwrap();
+    assert_eq!(token_hash.len(), 32);
+    assert_eq!(key_hash.len(), 32);
+    assert_ne!(
+        hex::encode(token_hash),
+        initial.cookie.split_once('=').unwrap().1
     );
+    assert_ne!(hex::encode(key_hash), initial.key);
+    for key in [None, Some("incorrect")] {
+        let mut me = request(Method::GET, ME).header(header::COOKIE, &initial.cookie);
+        if let Some(key) = key {
+            me = me.header("x-hublo-key", key);
+        }
+        assert_eq!(
+            fixture.send(me.body(Body::empty()).unwrap()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
 
-    let setup = request(
-        &app,
-        Method::POST,
-        SETUP,
-        Some(setup_payload()),
-        None,
-        Some("1"),
-    )
-    .await;
-    assert_eq!(setup.status(), StatusCode::OK);
-    let initial = cookie(&setup);
-    assert_eq!(
-        json_body(setup).await,
-        json!({"username":"tester","displayName":"Hublo Tester","avatarUrl":null})
-    );
-    let repeat = request(
-        &app,
-        Method::POST,
-        SETUP,
-        Some(setup_payload()),
-        None,
-        Some("1"),
-    )
-    .await;
-    assert_eq!(repeat.status(), StatusCode::CONFLICT);
-    assert_eq!(json_body(repeat).await["error"]["code"], "already_setup");
-
-    let options =
-        sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("data/hublo.db"));
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await
-        .unwrap();
-    let (stored,): (Vec<u8>,) = sqlx::query_as("SELECT token_hash FROM sessions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(stored.len(), 32);
-    assert_ne!(hex::encode(stored), initial.split_once('=').unwrap().1);
     sqlx::query("UPDATE sessions SET expires_at = unixepoch() + 8")
         .execute(&pool)
         .await
         .unwrap();
-    let me = request(&app, Method::GET, ME, None, Some(&initial), None).await;
+    let me = fixture
+        .send(
+            authenticated(Method::GET, ME, &initial)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(me.status(), StatusCode::OK);
-    assert_eq!(cookie(&me), initial);
+    assert_eq!(cookie(&me), initial.cookie);
+    assert_eq!(json_body(me).await["sessionKey"], initial.key);
     let expiry: i64 = sqlx::query_scalar("SELECT expires_at - unixepoch() FROM sessions")
         .fetch_one(&pool)
         .await
@@ -154,59 +242,41 @@ async fn account_lifecycle_and_sliding_sessions() {
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(
-        request(&app, Method::GET, ME, None, Some(&initial), None)
-            .await
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
+    let expired = fixture
+        .send(
+            authenticated(Method::GET, ME, &initial)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
 
-    let login_data = json!({"username":"tester","password":"test-password"});
-    let first = request(
-        &app,
-        Method::POST,
-        LOGIN,
-        Some(login_data.clone()),
-        None,
-        Some("1"),
-    )
-    .await;
-    let first = cookie(&first);
-    let second = request(&app, Method::POST, LOGIN, Some(login_data), None, Some("1")).await;
-    let second = cookie(&second);
-    assert_ne!(first, second);
-    let changed = request(
-        &app,
-        Method::POST,
-        "/api/account/password",
-        Some(json!({"current":"test-password","new":"new-test-password"})),
-        Some(&second),
-        Some("1"),
-    )
-    .await;
-    assert_eq!(changed.status(), StatusCode::NO_CONTENT);
-    assert_eq!(
-        request(&app, Method::GET, ME, None, Some(&first), None)
-            .await
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        request(&app, Method::GET, ME, None, Some(&second), None)
-            .await
-            .status(),
-        StatusCode::OK
-    );
-
-    let logout = request(
-        &app,
-        Method::POST,
-        "/api/auth/logout",
-        None,
-        Some(&second),
-        Some("1"),
-    )
-    .await;
+    let first = fixture.login().await;
+    let second = fixture.login().await;
+    assert_ne!(first.cookie, second.cookie);
+    assert_ne!(first.key, second.key);
+    let change = fixture.send(password_change(&second)).await;
+    assert_eq!(change.status(), StatusCode::NO_CONTENT);
+    for (session, status) in [
+        (&first, StatusCode::UNAUTHORIZED),
+        (&second, StatusCode::OK),
+    ] {
+        let response = fixture
+            .send(
+                authenticated(Method::GET, ME, session)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), status);
+    }
+    let logout = fixture
+        .send(
+            authenticated(Method::POST, LOGOUT, &second)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
     assert!(
         logout.headers()[header::SET_COOKIE]
@@ -214,108 +284,389 @@ async fn account_lifecycle_and_sliding_sessions() {
             .unwrap()
             .contains("Max-Age=0")
     );
-    assert_eq!(
-        request(&app, Method::GET, ME, None, Some(&second), None)
-            .await
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
+    let response = fixture
+        .send(
+            authenticated(Method::GET, ME, &second)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+fn password_change(session: &Session) -> Request<Body> {
+    authenticated(Method::POST, "/api/account/password", session)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"current":"test-password","new":"new-test-password"}).to_string(),
+        ))
+        .unwrap()
 }
 
 #[tokio::test]
 async fn csrf_guard_includes_public_post_routes() {
-    let (_fixture, app) = app().await;
-    for endpoint in [SETUP, LOGIN] {
-        let response = request(&app, Method::POST, endpoint, None, None, None).await;
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    for endpoint in [SETUP, LOGIN, LOGOUT] {
+        let response = fixture
+            .send(
+                request(Method::POST, endpoint)
+                    .header(header::COOKIE, &session.cookie)
+                    .header("x-hublo-key", &session.key)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        assert_eq!(json_body(response).await["error"]["code"], "forbidden");
     }
-    let setup = request(
-        &app,
-        Method::POST,
-        SETUP,
-        Some(setup_payload()),
-        None,
-        Some("1"),
-    )
-    .await;
-    let session = cookie(&setup);
-    for (method, endpoint) in [
-        (Method::PATCH, "/api/account"),
-        (Method::POST, "/api/files/mkdir"),
-        (Method::PUT, "/api/files/favorites"),
-        (Method::DELETE, "/api/files/trash"),
-    ] {
-        for header in [None, Some("0")] {
-            let result =
-                request(&app, method.clone(), endpoint, None, Some(&session), header).await;
-            assert_eq!(result.status(), StatusCode::FORBIDDEN);
-            assert_eq!(json_body(result).await["error"]["code"], "forbidden");
-        }
-    }
-    let changed = request(
-        &app,
-        Method::PATCH,
-        "/api/account",
-        Some(json!({"displayName":"Changed"})),
-        Some(&session),
-        Some("1"),
-    )
-    .await;
-    assert_eq!(changed.status(), StatusCode::OK);
-    assert_eq!(json_body(changed).await["displayName"], "Changed");
 }
 
 #[tokio::test]
-async fn login_is_limited_by_connecting_ip() {
-    let (_fixture, app) = app().await;
-    let setup = request(
-        &app,
-        Method::POST,
-        SETUP,
-        Some(setup_payload()),
-        None,
-        Some("1"),
-    )
+async fn auth_rate_limits_trust_only_configured_proxies_and_group_ipv6() {
+    let fixture = Fixture::new(|config| {
+        config.trusted_proxies = vec!["192.0.2.200".parse().unwrap()];
+    })
     .await;
-    assert_eq!(setup.status(), StatusCode::OK);
+    for endpoint in [SETUP, LOGIN] {
+        for counter in 0..6 {
+            let mut req = if endpoint == SETUP {
+                json_request(endpoint, setup_payload(None))
+            } else {
+                json_request(
+                    endpoint,
+                    json!({"username":"tester","password":"wrong-password"}),
+                )
+            };
+            req.headers_mut().insert(
+                "x-forwarded-for",
+                format!("198.51.100.{counter}").parse().unwrap(),
+            );
+            let expected = if counter == 5 {
+                StatusCode::TOO_MANY_REQUESTS
+            } else if endpoint == SETUP {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::UNAUTHORIZED
+            };
+            assert_eq!(fixture.send(req).await.status(), expected);
+        }
+    }
 
-    for _ in 0..5 {
-        let login = request(
-            &app,
-            Method::POST,
+    let proxy: IpAddr = "192.0.2.200".parse().unwrap();
+    for counter in 0..6 {
+        let mut req = json_request(
             LOGIN,
-            Some(json!({"username":"tester","password":"wrong-password"})),
-            None,
-            Some("1"),
+            json!({"username":"tester","password":"wrong-password"}),
+        );
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from((proxy, 42000))));
+        req.headers_mut().insert(
+            "x-forwarded-for",
+            format!(
+                "198.51.100.{counter}, 2001:db8:2:3::{:x}, 192.0.2.200",
+                counter + 1
+            )
+            .parse()
+            .unwrap(),
+        );
+        let expected = if counter == 5 {
+            StatusCode::TOO_MANY_REQUESTS
+        } else {
+            StatusCode::UNAUTHORIZED
+        };
+        assert_eq!(fixture.send(req).await.status(), expected);
+    }
+}
+
+#[tokio::test]
+async fn host_allowlist_and_response_headers() {
+    let fixture = Fixture::new(|config| {
+        config.mdns_name = "my-hub".into();
+        config.allowed_hosts = vec!["hub.example.net".into()];
+    })
+    .await;
+    let hostname = sysinfo::System::host_name().unwrap();
+    for host in [
+        "127.0.0.1:8420",
+        "[::1]:8420",
+        "localhost:5173",
+        "hublo.local",
+        "my-hub.local",
+        "HUB.EXAMPLE.NET:8443",
+        &hostname,
+        &format!("{hostname}.local"),
+    ] {
+        let response = fixture
+            .send(
+                Request::get("/api/health")
+                    .header(header::HOST, host)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK, "{host}");
+        assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(
+            response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert!(
+            response.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap()
+                .contains("script-src 'self'")
+        );
+    }
+    for host in [
+        None,
+        Some("rebind.example"),
+        Some("hublo.local:65536"),
+        Some("rebind.example@hublo.local"),
+    ] {
+        let mut req = Request::get("/api/health");
+        if let Some(host) = host {
+            req = req.header(header::HOST, host);
+        }
+        let response = fixture.send(req.body(Body::empty()).unwrap()).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{host:?}");
+        assert_eq!(
+            response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert!(
+            json_body(response).await["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Host")
+        );
+    }
+}
+
+#[tokio::test]
+async fn raw_files_use_safe_headers_and_allow_cookie_only_media() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    for file in [
+        "feed.rss",
+        "paper.pdf",
+        "photo.png",
+        "plain.txt",
+        "program.bin",
+        "sound.wav",
+    ] {
+        std::fs::write(fixture.data().join("files").join(file), b"example").unwrap();
+        let result = fixture
+            .send(
+                request(Method::GET, &format!("/api/files/raw?path=/home/{file}"))
+                    .header(header::COOKIE, &session.cookie)
+                    .header(header::RANGE, "bytes=0-3")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(result.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(result.headers()[header::CONTENT_RANGE], "bytes 0-3/7");
+        assert!(!result.headers().contains_key(header::SET_COOKIE));
+        let csp = result.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        if file == "paper.pdf" {
+            assert_eq!(result.headers()[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+            assert!(!csp.starts_with("sandbox"));
+            assert!(csp.contains("frame-ancestors 'self'"));
+            assert_eq!(result.headers()[header::CONTENT_TYPE], "application/pdf");
+        } else {
+            if file == "sound.wav" {
+                assert!(csp.starts_with("sandbox allow-same-origin;"));
+                assert!(!csp.contains("allow-scripts"));
+            } else {
+                assert!(csp.starts_with("sandbox;"));
+            }
+            assert_eq!(result.headers()[header::X_FRAME_OPTIONS], "DENY");
+        }
+        if matches!(file, "feed.rss" | "program.bin") {
+            assert!(
+                result.headers()[header::CONTENT_DISPOSITION]
+                    .to_str()
+                    .unwrap()
+                    .starts_with("attachment")
+            );
+        } else {
+            assert!(!result.headers().contains_key(header::CONTENT_DISPOSITION));
+        }
+        if matches!(file, "feed.rss" | "plain.txt") {
+            assert_eq!(
+                result.headers()[header::CONTENT_TYPE],
+                "text/plain; charset=utf-8"
+            );
+        }
+        assert_eq!(to_bytes(result.into_body(), 16).await.unwrap(), "exam");
+    }
+}
+
+#[tokio::test]
+async fn websocket_requires_origin_and_key_and_closes_on_revocation() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let other = fixture.login().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = listener.local_addr().unwrap();
+    let app = fixture.app.clone();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let ws_request = |session: &Session, origin: Option<String>, key: bool| {
+        let mut req = format!("ws://{host}/api/system/usage/stream")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut()
+            .insert(header::COOKIE, session.cookie.parse().unwrap());
+        if let Some(origin) = origin {
+            req.headers_mut()
+                .insert(header::ORIGIN, origin.parse().unwrap());
+        }
+        if key {
+            req.headers_mut().insert(
+                header::SEC_WEBSOCKET_PROTOCOL,
+                format!("hublo, hublo-key.{}", session.key).parse().unwrap(),
+            );
+        }
+        req
+    };
+    for (origin, key, status) in [
+        (None, true, StatusCode::FORBIDDEN),
+        (Some(format!("https://{host}")), true, StatusCode::FORBIDDEN),
+        (
+            Some(format!("http://{host}")),
+            false,
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let error = connect_async(ws_request(&session, origin, key))
+            .await
+            .unwrap_err();
+        let tokio_tungstenite::tungstenite::Error::Http(response) = error else {
+            panic!("{error}")
+        };
+        assert_eq!(response.status(), status);
+    }
+    let origin = Some(format!("http://{host}"));
+    let (mut one, response) = connect_async(ws_request(&session, origin.clone(), true))
+        .await
+        .unwrap();
+    let (mut two, _) = connect_async(ws_request(&other, origin.clone(), true))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::SEC_WEBSOCKET_PROTOCOL], "hublo");
+    assert!(one.next().await.unwrap().unwrap().is_text());
+    assert!(two.next().await.unwrap().unwrap().is_text());
+
+    let response = fixture
+        .send(
+            authenticated(Method::POST, LOGOUT, &session)
+                .body(Body::empty())
+                .unwrap(),
         )
         .await;
-        assert_eq!(login.status(), StatusCode::UNAUTHORIZED);
-    }
-    let correct = json!({"username":"tester","password":"test-password"});
-    let limited = request(
-        &app,
-        Method::POST,
-        LOGIN,
-        Some(correct.clone()),
-        None,
-        Some("1"),
-    )
-    .await;
-    assert_eq!(limited.status(), StatusCode::UNAUTHORIZED);
-    assert!(
-        json_body(limited).await["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("Too many")
-    );
-
-    let other = Ipv4Addr::new(192, 0, 2, 90);
-    let request = Request::post(LOGIN)
-        .header("x-hublo", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .extension(ConnectInfo(SocketAddr::from((other, 42000))))
-        .body(Body::from(correct.to_string()))
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let closed = tokio::time::timeout(Duration::from_secs(3), one.next())
+        .await
         .unwrap();
-    assert_eq!(app.oneshot(request).await.unwrap().status(), StatusCode::OK);
+    assert!(!matches!(closed, Some(Ok(message)) if !message.is_close()));
+
+    let response = fixture.send(password_change(&other)).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let closed = tokio::time::timeout(Duration::from_secs(3), two.next())
+        .await
+        .unwrap();
+    assert!(!matches!(closed, Some(Ok(message)) if !message.is_close()));
+
+    let (mut expiring, _) = connect_async(ws_request(&other, origin, true))
+        .await
+        .unwrap();
+    assert!(expiring.next().await.unwrap().unwrap().is_text());
+    sqlx::query("UPDATE sessions SET expires_at = unixepoch() - 1")
+        .execute(&fixture.db().await)
+        .await
+        .unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(3), expiring.next())
+        .await
+        .unwrap();
+    assert!(!matches!(closed, Some(Ok(message)) if !message.is_close()));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn zip_and_upload_limits_apply_to_the_whole_selection() {
+    let fixture = Fixture::new(|config| {
+        config.files.max_zip_bytes = 8;
+        config.files.max_zip_entries = 3;
+        config.files.max_concurrent_zips = 1;
+        config.files.max_upload_bytes = 320;
+    })
+    .await;
+    let session = fixture.setup().await;
+    let root = fixture.data().join("files");
+    for file in ["one.txt", "two.txt", "three.txt"] {
+        std::fs::write(root.join(file), b"12345").unwrap();
+    }
+    let zip = |query: &str| {
+        request(Method::GET, &format!("/api/files/zip?{query}"))
+            .header(header::COOKIE, &session.cookie)
+            .body(Body::empty())
+            .unwrap()
+    };
+    for query in ["paths=/home/one.txt&paths=/home/two.txt", "paths=/home"] {
+        let response = fixture.send(zip(query)).await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(json_body(response).await["error"]["code"], "zip_limit");
+    }
+    let first = fixture.send(zip("paths=/home/one.txt")).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(
+        fixture.send(zip("paths=/home/one.txt")).await.status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let archive = to_bytes(first.into_body(), 1024).await.unwrap();
+    assert!(archive.starts_with(b"PK"));
+
+    let part = |name: &str| {
+        format!(
+            "--test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n{}\r\n",
+            "x".repeat(100)
+        )
+    };
+    let upload = |body: Body| {
+        authenticated(Method::POST, "/api/files/upload?path=/home", &session)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=test")
+            .body(body)
+            .unwrap()
+    };
+    let body = Body::from_stream(futures_util::stream::iter([
+        Ok::<_, std::io::Error>(part("new-one.txt")),
+        Ok(format!("{}--test--\r\n", part("new-two.txt"))),
+    ]));
+    let response = fixture.send(upload(body)).await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(json_body(response).await["error"]["code"], "upload_limit");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3);
+
+    let response = fixture
+        .send(upload(Body::from(format!(
+            "{}--test--\r\n",
+            part("uploaded.txt")
+        ))))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        std::fs::read_to_string(root.join("uploaded.txt")).unwrap(),
+        "x".repeat(100)
+    );
 }

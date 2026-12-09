@@ -1,19 +1,24 @@
 # Hublo API Contract (v1)
 
 This file is the single source of truth between `server/` (Rust) and `web/` (React).
-Any change must be made here first.
 
 ## Conventions
 
 - Base path: `/api`. JSON bodies, `camelCase` field names (serde `rename_all = "camelCase"`).
 - Timestamps: ISO 8601 UTC strings (`"2026-12-09T10:00:00Z"`). Sizes: bytes as integers. Durations: seconds.
-- Auth: HttpOnly, `SameSite=Lax` cookie `hublo_session`. Every endpoint except `/api/setup/*`, `/api/auth/login` and `GET /api/health` returns `401` without a valid session. WebSockets authenticate with the same cookie.
+- API authentication uses the HttpOnly, `SameSite=Lax` cookie `hublo_session` and the `X-Hublo-Key` header. Setup and login issue a new key. `GET /api/auth/me` requires the key and echoes it. Store the key for the current browser origin and sign in again if it is missing or rejected.
+- Public endpoints are `GET /api/health`, `GET /api/setup/status`, `POST /api/setup`, and `POST /api/auth/login`. Direct GET/HEAD URLs for raw files, thumbnails, ZIPs, and account avatar images accept a valid session cookie alone. These requests leave session expiry unchanged.
+- WebSockets require the session cookie, a matching HTTP(S) `Origin` with scheme, host, and port, and the offers `Sec-WebSocket-Protocol: hublo, hublo-key.<sessionKey>`. The server negotiates `hublo`. Logout closes sockets for the revoked session, expiry closes idle sockets, and a password change closes every existing socket. The session used to change the password can open new sockets.
+- Every request must use an allowed `Host`. IP literals, `localhost`, `hublo.local`, the machine hostname, its `.local` form, the configured mDNS alias, and `allowed_hosts` are accepted independently of port. Vite development uses a localhost proxy that preserves the browser-visible host. Unknown hosts return `403 forbidden`.
+- All responses include CSP, `X-Frame-Options`, `Referrer-Policy: no-referrer`, and `X-Content-Type-Options: nosniff`. The SPA permits scripts and frames from its own origin, inline styles, and external images. Framing is denied outside the same-origin inline PDF exception.
 - State-changing requests (`POST/PUT/PATCH/DELETE`) must carry header `X-Hublo: 1` (simple CSRF guard). Server rejects with `403` otherwise.
 - Errors: HTTP status + body
   ```ts
   type ApiError = { error: { code: string; message: string } }
   // codes: "unauthorized" | "forbidden" | "not_found" | "invalid_input" | "conflict"
-  //        | "already_setup" | "docker_unavailable" | "unsupported" | "internal"
+  //        | "already_setup" | "rate_limited" | "auth_busy" | "zip_limit" | "zip_busy"
+  //        | "share_password_required" | "upload_limit" | "upload_timeout"
+  //        | "docker_unavailable" | "unsupported" | "internal"
   ```
 - Successful mutations with nothing to return: `204 No Content`.
 
@@ -30,6 +35,7 @@ the location to its real directory, canonicalizes, and rejects anything that esc
 
 ```ts
 type User = { username: string; displayName: string; avatarUrl: string | null }
+type AuthenticatedUser = User & { sessionKey: string }
 
 type SystemInfo = {
   deviceName: string        // user-chosen, e.g. "Emre's Hublo"
@@ -143,18 +149,21 @@ type NetworkShare = {
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/health` | | `{ ok: true, version: string }` |
-| GET | `/api/setup/status` | | `{ needsSetup: boolean; wallpaper: Wallpaper \| null }` (public: lets login/onboarding show the active wallpaper) |
-| POST | `/api/setup` | `{ language, displayName, username, password, deviceName }` | `User` (+ session cookie). `409 already_setup` if done. Password ≥ 8 chars. |
+| GET | `/api/setup/status` | | `{ needsSetup: boolean; setupCodeRequired: boolean; wallpaper: Wallpaper \| null }` (public: lets login/onboarding show the active wallpaper) |
+| POST | `/api/setup` | `{ language, displayName, username, password, deviceName, setupCode }` | `AuthenticatedUser` + cookie. `403` for a missing or incorrect code and `409 already_setup` after setup. Password ≥ 8 chars. |
+
+The one-time setup code is required while `setupCodeRequired` is true, including from loopback. Read it from the installer output or from `data_dir/setup-token` on the server. Setup and login each allow five attempts per minute per client bucket. IPv6 buckets use a /64 prefix. Requests over the limit get `429 rate_limited`.
 
 ### Auth & account
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/api/auth/login` | `{ username, password }` | `User` + cookie; `401` on failure (rate limited: 5/min/IP) |
-| POST | `/api/auth/logout` | | 204 |
-| GET | `/api/auth/me` | | `User` |
+| POST | `/api/auth/login` | `{ username, password }` | `AuthenticatedUser` + cookie, `401` for invalid credentials or `503 auth_busy` while the Argon2 verification slots are full |
+| POST | `/api/auth/logout` | | 204, revokes the session and its sockets |
+| GET | `/api/auth/me` | | `AuthenticatedUser` |
 | PATCH | `/api/account` | `{ displayName? }` | `User` |
-| POST | `/api/account/password` | `{ current, new }` | 204; invalidates other sessions |
+| POST | `/api/account/password` | `{ current, new }` | 204, invalidates other sessions and closes existing sockets |
 | POST | `/api/account/avatar` | multipart `file` (image ≤ 5 MB) | `User` |
+| GET | `/api/account/avatar/:file` | | avatar image with cookie-only access |
 
 ### System
 | Method | Path | Body | Response |
@@ -189,7 +198,7 @@ Defaults: `language: "tr"`, first builtin wallpaper, `widgets: ["cpu","memory","
 | PUT | `/api/apps/order` | `{ ids: string[] }` | 204 |
 | GET | `/api/apps/status` | | `AppStatus[]` (server checks every 30 s in background; cached) |
 | POST | `/api/apps/:id/check` | | `AppStatus` (checks now) |
-| POST | `/api/apps/icons` | multipart `file` (png/svg/webp/jpg ≤ 2 MB) | `{ url: string }` |
+| POST | `/api/apps/icons` | multipart `file` (png/webp/jpg ≤ 2 MB) | `{ url: string }`, or `400` for SVG and other unsupported uploads |
 | GET | `/app-icons/:file` | | static |
 
 Health check: `GET` with 5 s timeout, invalid TLS certs accepted, redirects followed; status `< 500` = up.
@@ -211,9 +220,9 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | GET | `/api/files/locations` | | `Location[]` |
 | GET | `/api/files/list?path=&showHidden=false` | | `{ path: string; entries: FileEntry[] }` (dirs first, then name, natural sort) |
 | GET | `/api/files/stat?path=` | | `FileEntry` |
-| GET | `/api/files/raw?path=&download=0\|1` | | file bytes, correct `Content-Type`, **HTTP Range support**; `download=1` sets attachment disposition |
+| GET | `/api/files/raw?path=&download=0\|1` | | file bytes with **HTTP Range support**, sandbox and attachment rules below |
 | GET | `/api/files/thumbnail?path=&size=256` | | `image/webp`; cached on disk under data dir; `404` if not thumbnailable |
-| GET | `/api/files/zip?paths=a&paths=b` | | streamed zip download of dirs/files |
+| GET | `/api/files/zip?paths=a&paths=b` | | streamed ZIP download of directories and files, or `413 zip_limit` / `503 zip_busy` |
 | POST | `/api/files/upload?path=<dir>` | multipart, one or more `file` parts; filename may include sub-paths (`a/b.txt`) for folder upload | `FileEntry[]`; name collision → `name (1).ext` |
 | POST | `/api/files/mkdir` | `{ path }` (full virtual path of new dir) | `FileEntry` |
 | POST | `/api/files/rename` | `{ path, newName }` | `FileEntry` |
@@ -229,7 +238,11 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | PUT | `/api/files/favorites` | `{ paths: string[] }` | 204 |
 | PUT | `/api/files/content` | `{ path, content }` (text, ≤ 5 MB) | `FileEntry` |
 
-Upload limit: configurable, default 10 GB per file, streamed to disk (never buffered fully in memory).
+Raw responses permit inline raster images, audio, video, plain text, and PDFs. Text and structured markup are served as `text/plain; charset=utf-8`. Markup such as HTML, SVG, and RSS, other formats outside the inline list, and any request with `download=1` get attachment disposition. The raw sandbox allows same-origin media reloads for inline audio and video tabs while keeping scripts disabled. Inline PDFs use `default-src 'none'; object-src 'self'; frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` so they can load in Hublo's preview iframe.
+
+ZIP downloads check their uncompressed size and entry count before streaming. Defaults are 10 GiB, 10,000 entries, and two concurrent archives. An archive may include up to 256 selected top-level paths.
+
+Uploads stage to disk and publish after reading the multipart request. The configured `max_upload_bytes` limits the whole request, including multipart overhead, and defaults to 10 GiB. There is a 256-file limit per request. Either limit returns `413 upload_limit`. A transfer stalled for 30 seconds returns `408 upload_timeout`.
 
 ### Storage (external drives & network shares)
 | Method | Path | Body | Response |
@@ -240,7 +253,7 @@ Upload limit: configurable, default 10 GB per file, streamed to disk (never buff
 | POST | `/api/storage/devices/:id/eject` | | 204 (unmount + power off) |
 | GET | `/api/storage/shares` | | `NetworkShare[]` |
 | POST | `/api/storage/shares` | `{ name, kind, host, share, username?, password? }` | `NetworkShare` (saved + mounted) |
-| PATCH | `/api/storage/shares/:id` | partial of above | `NetworkShare` |
+| PATCH | `/api/storage/shares/:id` | partial of above | `NetworkShare`, or `400 share_password_required` when changing the host/share of an SMB connection that uses a stored password |
 | POST | `/api/storage/shares/:id/mount` \| `/unmount` | | `NetworkShare` |
 | DELETE | `/api/storage/shares/:id` | | 204 (unmounts first) |
 
@@ -249,7 +262,7 @@ Mounted devices and shares appear automatically in `/api/files/locations`.
 ### Terminal
 | Method | Path | Notes |
 |---|---|---|
-| WS | `/api/terminal?cols=120&rows=32` | Spawns login shell of the service user in a PTY. Client → server: JSON text frames `{ "type": "input", "data": string }` or `{ "type": "resize", "cols": number, "rows": number }`. Server → client: **binary** frames with raw PTY output. Socket close kills the process. |
+| WS | `/api/terminal?cols=120&rows=32` | Spawns login shell of the service user in a PTY. Client → server: JSON text frames `{ "type": "input", "data": string }` or `{ "type": "resize", "cols": number, "rows": number }`. Server → client: **binary** frames with raw PTY output. Socket close kills the shell process group and the active foreground process group. |
 
 ---
 
@@ -257,7 +270,10 @@ Mounted devices and shares appear automatically in `/api/files/locations`.
 
 ```toml
 listen = "0.0.0.0:8420"
-data_dir = "/var/lib/hublo"            # db, thumbnails, trash, uploads (wallpapers, icons, avatar)
+data_dir = "/var/lib/hublo"
+mdns_name = "hublo"                  # single DNS label, advertised as hublo.local
+allowed_hosts = []                   # e.g. ["hub.example.net"]
+trusted_proxies = []                 # exact peer IPs, e.g. ["127.0.0.1"]
 
 [[locations]]
 id = "home"
@@ -266,10 +282,15 @@ path = "/srv/hublo"
 
 [files]
 max_upload_bytes = 10737418240
+max_zip_bytes = 10737418240
+max_zip_entries = 10000
+max_concurrent_zips = 2
 
 [mounts]
 network_root = "/mnt/hublo/net"
 mount_helper = "/usr/lib/hublo/hublo-mount"
 ```
 
-Development: `HUBLO_DEV=1` uses `./dev-data/` for `data_dir` and `./dev-data/files` as the `home` location, listens on `127.0.0.1:8420`, and serves the frontend from Vite (`web/` runs on 5173 with proxy `/api`, `/wallpapers`, `/app-icons` → 8420, ws enabled).
+A reverse proxy must preserve the public `Host` header and forward WebSocket upgrade headers. Add proxy domains to `allowed_hosts`. Enable forwarded headers by listing the connecting proxy IP in `trusted_proxies`. Hublo walks `X-Forwarded-For` from right to left past trusted addresses and uses the first untrusted address as the client. A trusted proxy must append the actual connecting address or replace the header. It must set or clear `X-Forwarded-Proto` to reflect the original scheme. The proxy's exact `https` value enables Secure cookies and requires HTTPS WebSocket origins.
+
+With no explicit `HUBLO_CONFIG`, `HUBLO_DEV=1` uses `./dev-data/` for `data_dir` and `./dev-data/files` as the `home` location, listens on `127.0.0.1:8420`, and serves the frontend from Vite (`web/` runs on 5173 with proxy `/api`, `/wallpapers`, `/app-icons` → 8420, WebSockets enabled). Set `HUBLO_CONFIG` together with `HUBLO_DEV=1` to use a temporary configuration for local testing.

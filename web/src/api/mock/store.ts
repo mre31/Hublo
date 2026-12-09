@@ -76,8 +76,16 @@ function makeAvatarSvg(initials: string): string {
 const nowIso = () => new Date().toISOString();
 
 class MockDatabase {
-  needsSetup = false;
-  loggedIn = true;
+  needsSetup = import.meta.env.VITE_MOCK_SETUP === '1';
+  loggedIn = !this.needsSetup;
+  sessionKey: string = this.loggedIn ? this.issueSession() : '';
+  sharePasswords = new Map<string, string>();
+
+  issueSession(): string {
+    this.loggedIn = true;
+    this.sessionKey = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+    return this.sessionKey;
+  }
 
   user: User = {
     username: 'emre',
@@ -1066,6 +1074,7 @@ class MockDatabase {
       locationId: id,
     };
     this.networkShares.push(share);
+    if (payload.kind === 'smb' && payload.username && payload.password) this.sharePasswords.set(id, payload.password);
     this.files.set(`/${id}`, {
       entry: {
         name: share.name,
@@ -1091,7 +1100,6 @@ class MockDatabase {
     this.password = payload.password;
     this.systemInfo.deviceName = payload.deviceName;
     this.needsSetup = false;
-    this.loggedIn = true;
     return this.user;
   }
 }

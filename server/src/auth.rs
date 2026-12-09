@@ -1,13 +1,19 @@
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr},
-    path::PathBuf,
+    collections::{HashMap, VecDeque},
+    future::Future,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    path::{Path as FsPath, PathBuf},
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Extension, Json, Router,
-    extract::{ConnectInfo, Path, Request, State},
+    extract::{
+        Path, Request, State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -17,21 +23,96 @@ use chrono::Utc;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
+use sqlx::{Sqlite, SqlitePool, Transaction};
+use subtle::ConstantTimeEq;
+use tokio::sync::watch;
 
 use crate::{
     AppState,
     error::{ApiJson, AppError, Result, blocking},
     nonempty,
     routes::settings::{Language, Settings},
+    security,
     services::media,
 };
 
 const MAX_AGE: i64 = 30 * 24 * 60 * 60;
 const COOKIE: &str = "hublo_session";
 
+pub type Attempts = Mutex<HashMap<IpAddr, VecDeque<Instant>>>;
+
 #[derive(Clone)]
-pub struct Session(Vec<u8>);
+pub struct Session {
+    hash: Vec<u8>,
+    key: String,
+    secure: bool,
+    password_change: watch::Receiver<()>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthenticatedUser {
+    #[serde(flatten)]
+    user: User,
+    session_key: String,
+}
+
+#[derive(Clone, Copy)]
+struct Connection {
+    ip: IpAddr,
+    secure: bool,
+}
+
+impl Session {
+    pub fn upgrade<F>(
+        self,
+        state: AppState,
+        ws: WebSocketUpgrade,
+        serve: impl FnOnce(WebSocket) -> F + Send + 'static,
+    ) -> Response
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        ws.protocols(["hublo"])
+            .on_upgrade(move |mut socket| async move {
+                let mut session = self;
+                if session.password_change.has_changed().unwrap_or(true)
+                    || !session.active(&state).await
+                {
+                    let _ = socket.send(Message::Close(None)).await;
+                    return;
+                }
+                tokio::select! {
+                    biased;
+                    _ = session.revoked(&state) => {}
+                    _ = serve(socket) => {}
+                }
+            })
+    }
+
+    async fn active(&self, state: &AppState) -> bool {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?)",
+        )
+        .bind(&self.hash)
+        .bind(Utc::now().timestamp())
+        .fetch_one(&state.0.db)
+        .await
+        .unwrap_or(false)
+    }
+
+    async fn revoked(&mut self, state: &AppState) {
+        let mut checks = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            tokio::select! {
+                _ = self.password_change.changed() => return,
+                _ = checks.tick() => {
+                    if !self.active(state).await { return; }
+                }
+            }
+        }
+    }
+}
 
 #[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +130,7 @@ struct Setup {
     username: String,
     password: String,
     device_name: String,
+    setup_code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -90,7 +172,14 @@ pub async fn guard(State(state): State<AppState>, mut request: Request, next: Ne
     match check(&state, &mut request).await {
         Ok(cookie) => {
             let logout = request.method() == Method::POST && request.uri().path() == "/auth/logout";
+            let auth_response =
+                matches!(request.uri().path(), "/setup" | "/auth/login" | "/auth/me");
             let mut response = next.run(request).await;
+            if auth_response {
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            }
             if let Some(cookie) = cookie
                 && !logout
                 && !response.headers().contains_key(header::SET_COOKIE)
@@ -111,30 +200,8 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
         (&Method::GET | &Method::HEAD, "/health" | "/setup/status")
             | (&Method::POST, "/setup" | "/auth/login")
     );
-    let token = if public {
-        None
-    } else {
-        Some(
-            session_token(request.headers())
-                .ok_or_else(|| AppError::unauthorized("Sign in to continue"))?,
-        )
-    };
-    let session = if let Some(token) = &token {
-        let hash = token_hash(token);
-        let expiry: Option<i64> = sqlx::query_scalar(
-            "SELECT expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?",
-        )
-        .bind(&hash)
-        .bind(Utc::now().timestamp())
-        .fetch_optional(&state.0.db)
-        .await?;
-        if expiry.is_none() {
-            return Err(AppError::unauthorized("Session has expired"));
-        }
-        Some(hash)
-    } else {
-        None
-    };
+    let peer = security::peer(request);
+    let secure = security::secure(state, peer, request.headers());
     if matches!(
         *method,
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
@@ -145,17 +212,57 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
     {
         return Err(AppError::forbidden("Missing X-Hublo: 1 header"));
     }
-    if request
+    if public {
+        let ip = security::client_ip(state, peer, request.headers())
+            .unwrap_or(Ipv4Addr::UNSPECIFIED.into());
+        request.extensions_mut().insert(Connection { ip, secure });
+        return Ok(None);
+    }
+
+    let websocket = request
         .headers()
         .get(header::UPGRADE)
-        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"))
-        && !websocket_origin(state, request.headers())
-    {
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    if websocket && !security::websocket_origin(request, secure) {
         return Err(AppError::forbidden("WebSocket origin is not allowed"));
     }
-    let Some((token, hash)) = token.zip(session) else {
-        return Ok(None);
+    let token = session_token(request.headers())
+        .ok_or_else(|| AppError::unauthorized("Sign in to continue"))?;
+    let hash = token_hash(&token);
+    // Subscribe before checking the database so an upgrade racing a password change is closed.
+    let password_change = state.0.password_changes.subscribe();
+    let stored: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT key_hash FROM sessions WHERE token_hash = ? AND expires_at > ?")
+            .bind(&hash)
+            .bind(Utc::now().timestamp())
+            .fetch_optional(&state.0.db)
+            .await?;
+    let Some(stored) = stored else {
+        return Err(AppError::unauthorized("Session has expired"));
     };
+    let media = !websocket
+        && matches!(*method, Method::GET | Method::HEAD)
+        && (matches!(path, "/files/raw" | "/files/thumbnail" | "/files/zip")
+            || path
+                .strip_prefix("/account/avatar/")
+                .is_some_and(|file| !file.contains('/')));
+    if media {
+        return Ok(None);
+    }
+
+    let key = if websocket {
+        websocket_key(request.headers())
+    } else {
+        request
+            .headers()
+            .get("x-hublo-key")
+            .and_then(|value| value.to_str().ok())
+    };
+    let key = key
+        .filter(|key| key.len() == 64 && bool::from(token_hash(key).as_slice().ct_eq(&stored)))
+        .ok_or_else(|| AppError::unauthorized("Sign in again to continue"))?
+        .to_owned();
+
     let now = Utc::now().timestamp();
     let update =
         sqlx::query("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?")
@@ -167,44 +274,25 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
     if update.rows_affected() == 0 {
         return Err(AppError::unauthorized("Session has expired"));
     }
-    let renewal = cookie(&token, MAX_AGE, secure(request.headers()));
-    request.extensions_mut().insert(Session(hash));
-    Ok(Some(renewal))
+    request.extensions_mut().insert(Session {
+        hash,
+        key,
+        secure,
+        password_change,
+    });
+    Ok(Some(cookie(&token, MAX_AGE, secure)))
 }
 
-fn websocket_origin(state: &AppState, headers: &HeaderMap) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return true;
-    };
-    let Some(origin) = origin
-        .to_str()
-        .ok()
-        .and_then(|value| reqwest::Url::parse(value).ok())
-    else {
-        return false;
-    };
-    if !matches!(origin.scheme(), "http" | "https") {
-        return false;
+fn websocket_key(headers: &HeaderMap) -> Option<&str> {
+    // Axum negotiates from the first protocol header, which is how browsers send the list.
+    let protocols = headers.get(header::SEC_WEBSOCKET_PROTOCOL)?.to_str().ok()?;
+    let protocols = protocols.split(',').map(str::trim);
+    if !protocols.clone().any(|protocol| protocol == "hublo") {
+        return None;
     }
-    let Some(authority) = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let host = reqwest::Url::parse(&format!("{}://{authority}", origin.scheme())).ok();
-    if host.as_ref().is_some_and(|host| {
-        host.host_str() == origin.host_str()
-            && host.port_or_known_default() == origin.port_or_known_default()
-    }) {
-        return true;
-    }
-    state.0.config.dev
-        && origin.port() == Some(5173)
-        && matches!(origin.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-        && host.as_ref().is_some_and(|host| {
-            matches!(host.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-        })
+    protocols
+        .filter_map(|protocol| protocol.strip_prefix("hublo-key."))
+        .next()
 }
 
 fn session_token(headers: &HeaderMap) -> Option<String> {
@@ -224,15 +312,6 @@ fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
-fn secure(headers: &HeaderMap) -> bool {
-    headers
-        .get("x-forwarded-proto")
-        .is_some_and(|value| value == "https")
-        || headers
-            .get(header::ORIGIN)
-            .is_some_and(|value| value.as_bytes().starts_with(b"https://"))
-}
-
 fn cookie(token: &str, lifetime: i64, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
@@ -241,21 +320,34 @@ fn cookie(token: &str, lifetime: i64, secure: bool) -> HeaderValue {
     .expect("cookie values are generated by Hublo")
 }
 
-async fn create_session(tx: &mut Transaction<'_, Sqlite>) -> Result<String> {
+fn random_secret() -> String {
+    let mut bytes = [0; 32];
+    OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+async fn create_session(tx: &mut Transaction<'_, Sqlite>) -> Result<(String, String)> {
     let epoch = Utc::now().timestamp();
     sqlx::query("DELETE FROM sessions WHERE expires_at <= ?")
         .bind(epoch)
         .execute(&mut **tx)
         .await?;
-    let mut bytes = [0; 32];
-    OsRng.fill_bytes(&mut bytes);
-    let token = hex::encode(bytes);
-    sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)")
+    let token = random_secret();
+    let key = random_secret();
+    sqlx::query("INSERT INTO sessions (token_hash, expires_at, key_hash) VALUES (?, ?, ?)")
         .bind(token_hash(&token))
         .bind(epoch + MAX_AGE)
+        .bind(token_hash(&key))
         .execute(&mut **tx)
         .await?;
-    Ok(token)
+    Ok((token, key))
+}
+
+fn auth_response(user: User, key: String) -> Json<AuthenticatedUser> {
+    Json(AuthenticatedUser {
+        user,
+        session_key: key,
+    })
 }
 
 fn validate_password(password: &str) -> Result<()> {
@@ -278,8 +370,21 @@ async fn hash_password(password: String) -> Result<String> {
     .await
 }
 
-async fn verify_password(password: String, hash: String) -> Result<bool> {
+async fn verify_password(state: &AppState, password: String, hash: String) -> Result<bool> {
+    let permit = state
+        .0
+        .password_checks
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| {
+            AppError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "auth_busy",
+                "Sign-in is busy. Try again shortly.",
+            )
+        })?;
     blocking(move || {
+        let _permit = permit;
         let parsed = PasswordHash::new(&hash).map_err(AppError::internal)?;
         Ok(Argon2::default()
             .verify_password(password.as_bytes(), &parsed)
@@ -290,22 +395,55 @@ async fn verify_password(password: String, hash: String) -> Result<bool> {
 
 async fn setup_status(State(state): State<AppState>) -> Result<impl IntoResponse> {
     let wallpaper = crate::routes::settings::active_wallpaper(&state).await?;
+    let needs_setup = needs_setup(&state.0.db).await?;
     Ok(Json(serde_json::json!({
-        "needsSetup": needs_setup(&state).await?,
+        "needsSetup": needs_setup,
+        "setupCodeRequired": needs_setup,
         "wallpaper": wallpaper,
     })))
 }
 
-async fn needs_setup(state: &AppState) -> Result<bool> {
+async fn needs_setup(db: &SqlitePool) -> std::result::Result<bool, sqlx::Error> {
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM account WHERE id = 1)")
-        .fetch_one(&state.0.db)
+        .fetch_one(db)
         .await?;
     Ok(!exists)
 }
 
+async fn remove_setup_token(path: &FsPath) -> std::io::Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+pub async fn prepare_setup(db: &SqlitePool, data_dir: &FsPath) -> anyhow::Result<Option<String>> {
+    let path = data_dir.join("setup-token");
+    if !needs_setup(db).await? {
+        remove_setup_token(&path).await?;
+        return Ok(None);
+    }
+    const CHARS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut bytes = [0; 16];
+    OsRng.fill_bytes(&mut bytes);
+    let mut code = String::new();
+    for (index, byte) in bytes.into_iter().enumerate() {
+        if index > 0 && index % 4 == 0 {
+            code.push('-');
+        }
+        code.push(char::from(CHARS[usize::from(byte & 31)]));
+    }
+    use std::io::Write;
+    let mut file = tempfile::NamedTempFile::new_in(data_dir)?;
+    writeln!(file, "{code}")?;
+    file.persist(&path)?;
+    tracing::info!(%code, path = %path.display(), "Hublo one-time setup code");
+    Ok(Some(code))
+}
+
 async fn setup(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Extension(connection): Extension<Connection>,
     ApiJson(data): ApiJson<Setup>,
 ) -> Result<impl IntoResponse> {
     let _guard = state.0.auth_changes.lock().await;
@@ -316,8 +454,25 @@ async fn setup(
             "Hublo is already set up",
         )
     };
-    if !needs_setup(&state).await? {
+    if !needs_setup(&state.0.db).await? {
         return Err(already_setup());
+    }
+    check_rate(&state.0.setup_attempts, connection.ip, "setup")?;
+    let code = data
+        .setup_code
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_uppercase();
+    if !state
+        .0
+        .setup_token
+        .as_ref()
+        .is_some_and(|expected| bool::from(token_hash(&code).ct_eq(&token_hash(expected))))
+    {
+        return Err(AppError::forbidden(
+            "The setup code is missing or incorrect",
+        ));
     }
     nonempty(&data.display_name, "Display name")?;
     nonempty(&data.username, "Username")?;
@@ -336,25 +491,35 @@ async fn setup(
     if account.rows_affected() == 0 {
         return Err(already_setup());
     }
-    let token = create_session(&mut tx).await?;
+    let (token, key) = create_session(&mut tx).await?;
     tx.commit().await?;
+    if let Err(error) = remove_setup_token(&state.0.config.data_dir.join("setup-token")).await {
+        tracing::warn!(%error, "could not remove consumed setup code");
+    }
     Ok((
         [(
             header::SET_COOKIE,
-            cookie(&token, MAX_AGE, secure(&headers)),
+            cookie(&token, MAX_AGE, connection.secure),
         )],
-        Json(User {
-            username: data.username,
-            display_name: data.display_name,
-            avatar_url: None,
-        }),
+        auth_response(
+            User {
+                username: data.username,
+                display_name: data.display_name,
+                avatar_url: None,
+            },
+            key,
+        ),
     ))
 }
 
-fn check_rate(state: &AppState, ip: IpAddr) -> Result<()> {
+fn check_rate(attempts: &Attempts, ip: IpAddr, action: &str) -> Result<()> {
+    let ip = match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from(u128::from(ip) & (u128::MAX << 64))),
+    };
     let cutoff = Duration::from_secs(60);
     let now = Instant::now();
-    let mut ips = state.0.login_attempts.lock().expect("login attempts lock");
+    let mut ips = attempts.lock().expect("authentication attempts lock");
     ips.retain(|_, times| {
         while times
             .front()
@@ -366,8 +531,10 @@ fn check_rate(state: &AppState, ip: IpAddr) -> Result<()> {
     });
     let times = ips.entry(ip).or_default();
     if times.len() >= 5 {
-        return Err(AppError::unauthorized(
-            "Too many sign-in attempts. Try again in a minute.",
+        return Err(AppError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            format!("Too many {action} attempts. Try again in a minute."),
         ));
     }
     times.push_back(now);
@@ -376,61 +543,71 @@ fn check_rate(state: &AppState, ip: IpAddr) -> Result<()> {
 
 async fn login(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Extension(connection): Extension<Connection>,
     request: Request,
 ) -> Result<impl IntoResponse> {
-    let ip = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|value| value.0.ip())
-        .unwrap_or(Ipv4Addr::LOCALHOST.into());
-    check_rate(&state, ip)?;
+    check_rate(&state.0.login_attempts, connection.ip, "sign-in")?;
     use axum::extract::FromRequest;
     let ApiJson(data) = ApiJson::<Login>::from_request(request, &state).await?;
     let invalid = || AppError::unauthorized("Invalid username or password");
-    let _guard = state.0.auth_changes.lock().await;
-    let account: Option<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT username, password_hash, display_name, avatar_url FROM account WHERE id = 1",
-    )
-    .fetch_optional(&state.0.db)
-    .await?;
-    let Some((username, hash, display_name, avatar_url)) = account else {
+    let account: Option<(User, String)> =
+        sqlx::query_as::<_, (String, String, Option<String>, String)>(
+            "SELECT username, display_name, avatar_url, password_hash FROM account WHERE id = 1",
+        )
+        .fetch_optional(&state.0.db)
+        .await?
+        .map(|(username, display_name, avatar_url, hash)| {
+            (
+                User {
+                    username,
+                    display_name,
+                    avatar_url,
+                },
+                hash,
+            )
+        });
+    let Some((user, hash)) = account else {
         return Err(invalid());
     };
     if data.password.len() > 4096
-        || !verify_password(data.password, hash).await?
-        || username != data.username
+        || !verify_password(&state, data.password, hash.clone()).await?
+        || user.username != data.username
     {
         return Err(invalid());
     }
+    let _guard = state.0.auth_changes.lock().await;
     let mut tx = state.0.db.begin().await?;
-    let token = create_session(&mut tx).await?;
+    let still_current: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM account WHERE id = 1 AND password_hash = ?)",
+    )
+    .bind(hash)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !still_current {
+        return Err(invalid());
+    }
+    let (token, key) = create_session(&mut tx).await?;
     tx.commit().await?;
     Ok((
         [(
             header::SET_COOKIE,
-            cookie(&token, MAX_AGE, secure(&headers)),
+            cookie(&token, MAX_AGE, connection.secure),
         )],
-        Json(User {
-            username,
-            display_name,
-            avatar_url,
-        }),
+        auth_response(user, key),
     ))
 }
 
 async fn logout(
     State(state): State<AppState>,
     Extension(session): Extension<Session>,
-    headers: HeaderMap,
 ) -> Result<impl IntoResponse> {
     sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
-        .bind(session.0)
+        .bind(session.hash)
         .execute(&state.0.db)
         .await?;
     Ok((
         StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, cookie("", 0, secure(&headers)))],
+        [(header::SET_COOKIE, cookie("", 0, session.secure))],
     ))
 }
 
@@ -442,8 +619,11 @@ async fn user(state: &AppState) -> Result<User> {
     )
 }
 
-async fn me(State(state): State<AppState>) -> Result<Json<User>> {
-    Ok(Json(user(&state).await?))
+async fn me(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+) -> Result<Json<AuthenticatedUser>> {
+    Ok(auth_response(user(&state).await?, session.key))
 }
 
 async fn account(
@@ -456,7 +636,7 @@ async fn account(
             .bind(name).fetch_one(&state.0.db).await?;
         return Ok(Json(result));
     }
-    me(State(state)).await
+    Ok(Json(user(&state).await?))
 }
 
 async fn password(
@@ -469,7 +649,7 @@ async fn password(
     let current: String = sqlx::query_scalar("SELECT password_hash FROM account WHERE id = 1")
         .fetch_one(&state.0.db)
         .await?;
-    if data.current.len() > 4096 || !verify_password(data.current, current).await? {
+    if data.current.len() > 4096 || !verify_password(&state, data.current, current).await? {
         return Err(AppError::unauthorized("Current password is incorrect"));
     }
     let hash = hash_password(data.new).await?;
@@ -479,10 +659,11 @@ async fn password(
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM sessions WHERE token_hash != ?")
-        .bind(session.0)
+        .bind(session.hash)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    state.0.password_changes.send_replace(());
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -5,9 +5,9 @@ use std::{
 };
 
 use axum::{
-    Router,
+    Extension, Router,
     extract::{
-        WebSocketUpgrade,
+        State, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
     response::Response,
@@ -23,6 +23,7 @@ use tokio::io::unix::AsyncFd;
 
 use crate::{
     AppState,
+    auth::Session,
     error::{ApiQuery, AppError, Result, blocking},
 };
 
@@ -48,6 +49,17 @@ struct Terminal {
 impl Drop for Terminal {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
+            use rustix::process::{Pid, Signal, kill_process_group};
+
+            // Interactive shells put foreground jobs in a separate process group.
+            let foreground = self.master.process_group_leader().and_then(Pid::from_raw);
+            let shell = child.process_id().and_then(|pid| Pid::from_raw(pid as i32));
+            for group in [foreground.filter(|group| Some(*group) != shell), shell]
+                .into_iter()
+                .flatten()
+            {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
             tokio::task::spawn_blocking(move || {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -106,17 +118,24 @@ fn spawn(size: PtySize) -> Result<Terminal> {
     })
 }
 
-async fn open(ApiQuery(query): ApiQuery<TerminalQuery>, ws: WebSocketUpgrade) -> Result<Response> {
+async fn open(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+    ApiQuery(query): ApiQuery<TerminalQuery>,
+    ws: WebSocketUpgrade,
+) -> Result<Response> {
     let size = size(query.cols.unwrap_or(120), query.rows.unwrap_or(32))?;
-    Ok(ws
-        .max_message_size(1024 * 1024)
-        .on_upgrade(move |mut socket| async move {
+    Ok(session.upgrade(
+        state,
+        ws.max_message_size(1024 * 1024),
+        move |mut socket| async move {
             if let Ok(terminal) = blocking(move || spawn(size)).await {
                 serve(&mut socket, terminal).await;
             }
             let _ = tokio::time::timeout(Duration::from_secs(1), socket.send(Message::Close(None)))
                 .await;
-        }))
+        },
+    ))
 }
 
 async fn read(fd: &AsyncFd<OwnedFd>, buffer: &mut [u8]) -> io::Result<usize> {

@@ -8,6 +8,7 @@ import {
   Box,
   Check,
   HardDrive,
+  Pencil,
   Plus,
   RefreshCw,
   Server,
@@ -15,7 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Settings, SystemInfo, User, Wallpaper, WidgetId } from '../../api/types';
+import { ApiError, NetworkShare, Settings, SystemInfo, User, Wallpaper, WidgetId } from '../../api/types';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
 import { formatBytes, formatUptime, getWallpaperFallbackGradient } from '../../lib/format';
@@ -653,6 +654,7 @@ const NetworkSharesPanel: React.FC = () => {
   });
 
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<NetworkShare | null>(null);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'smb' | 'nfs'>('smb');
   const [host, setHost] = useState('');
@@ -666,28 +668,45 @@ const NetworkSharesPanel: React.FC = () => {
     qc.invalidateQueries({ queryKey: ['file-locations'] });
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const destinationChanged = editing !== null && kind === 'smb'
+    && (host.trim() !== editing.host || sharePath.trim() !== editing.share);
+
+  const openForm = (share: NetworkShare | null) => {
+    setEditing(share);
+    setName(share?.name ?? '');
+    setKind(share?.kind ?? 'smb');
+    setHost(share?.host ?? '');
+    setSharePath(share?.share ?? '');
+    setUsername(share?.username ?? '');
+    setPassword('');
+    setAdding(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !host.trim() || !sharePath.trim()) return;
     setSaving(true);
     try {
-      await api.createShare({
+      const payload = {
         name: name.trim(),
         kind,
         host: host.trim(),
         share: sharePath.trim(),
         username: username.trim() || null,
-        password: password || null,
-      });
+        password: password || undefined,
+      };
+      if (editing) await api.updateShare(editing.id, payload);
+      else await api.createShare(payload);
       setAdding(false);
-      setName('');
-      setHost('');
-      setSharePath('');
-      setUsername('');
       setPassword('');
       refresh();
-    } catch {
-      pushToast({ kind: 'error', title: t('common.error') });
+    } catch (error) {
+      pushToast({
+        kind: 'error',
+        title: error instanceof ApiError && error.code === 'share_password_required'
+          ? t('settings.sharePasswordRequired')
+          : error instanceof ApiError ? error.message : t('common.error'),
+      });
     } finally {
       setSaving(false);
     }
@@ -698,7 +717,7 @@ const NetworkSharesPanel: React.FC = () => {
       <div className="flex justify-end">
         <button
           type="button"
-          onClick={() => setAdding((v) => !v)}
+          onClick={() => openForm(null)}
           className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer"
         >
           <Plus className="h-4 w-4" />
@@ -708,7 +727,7 @@ const NetworkSharesPanel: React.FC = () => {
 
       {adding && (
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSave}
           className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5 space-y-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -771,10 +790,16 @@ const NetworkSharesPanel: React.FC = () => {
                   <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.sharePassword')}</label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
                   />
+                  {destinationChanged && username.trim() && (
+                    <p className="mt-1 ml-1 text-[11.5px] text-[var(--text-2)]">
+                      {t('settings.sharePasswordRequired')}
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -792,7 +817,7 @@ const NetworkSharesPanel: React.FC = () => {
               disabled={saving}
               className="rounded-full bg-[var(--accent)] px-5 py-1.5 text-[13px] font-medium text-white cursor-pointer"
             >
-              {saving ? t('common.saving') : t('common.add')}
+              {saving ? t('common.saving') : editing ? t('common.save') : t('common.add')}
             </button>
           </div>
         </form>
@@ -819,6 +844,15 @@ const NetworkSharesPanel: React.FC = () => {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openForm(s)}
+                aria-label={t('common.edit')}
+                title={t('common.edit')}
+                className="p-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-white cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={async () => {

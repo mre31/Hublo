@@ -88,8 +88,8 @@ export function getExtension(filename: string): string {
 }
 
 export function isPreviewableImage(name: string, mime: string | null): boolean {
-  if (mime?.startsWith('image/')) return true;
-  return ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif'].includes(getExtension(name));
+  return ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'tiff', 'tif', 'ico'].includes(getExtension(name))
+    || Boolean(mime && ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/tiff', 'image/x-icon', 'image/vnd.microsoft.icon'].includes(mime));
 }
 
 export function isPreviewableVideo(name: string, mime: string | null): boolean {
@@ -107,13 +107,13 @@ export function isPreviewablePdf(name: string, mime: string | null): boolean {
 }
 
 export function isPreviewableText(name: string, mime: string | null): boolean {
-  if (mime?.startsWith('text/')) return true;
+  if (mime?.startsWith('text/') || mime?.endsWith('+xml')) return true;
   if (mime && ['application/json', 'application/xml', 'application/javascript', 'application/x-yaml'].includes(mime)) {
     return true;
   }
   return [
     'txt', 'md', 'json', 'yml', 'yaml', 'toml', 'ini', 'conf', 'cfg', 'env',
-    'sh', 'bash', 'zsh', 'ts', 'tsx', 'js', 'jsx', 'css', 'html', 'xml',
+    'sh', 'bash', 'zsh', 'ts', 'tsx', 'js', 'jsx', 'css', 'html', 'xml', 'svg',
     'rs', 'py', 'go', 'c', 'cpp', 'h', 'java', 'sql', 'csv', 'log', 'dockerfile',
   ].includes(getExtension(name));
 }

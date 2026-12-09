@@ -3,13 +3,12 @@ pub mod config;
 mod db;
 mod error;
 mod routes;
+mod security;
 mod services;
 
 use std::{
-    collections::{HashMap, VecDeque},
-    net::IpAddr,
+    collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
-    time::Instant,
 };
 
 use axum::{
@@ -27,10 +26,9 @@ use error::AppError;
 use routes::{apps, docker, files, settings, storage, system, terminal};
 use services::usage::{Sampler, Usage};
 use sqlx::SqlitePool;
-use tokio::sync::{Mutex as AsyncMutex, RwLock, watch};
+use tokio::sync::{Mutex as AsyncMutex, RwLock, Semaphore, watch};
 use tower_http::{
     compression::{CompressionLayer, Predicate, predicate::DefaultPredicate},
-    set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
 use tracing_subscriber::{EnvFilter, fmt::MakeWriter, util::SubscriberInitExt};
@@ -43,10 +41,16 @@ pub struct AppState(Arc<Inner>);
 struct Inner {
     config: Config,
     db: SqlitePool,
-    login_attempts: Mutex<HashMap<IpAddr, VecDeque<Instant>>>,
+    allowed_hosts: HashSet<String>,
+    setup_token: Option<String>,
+    setup_attempts: auth::Attempts,
+    password_checks: Arc<Semaphore>,
+    password_changes: watch::Sender<()>,
+    zip_slots: Arc<Semaphore>,
+    login_attempts: auth::Attempts,
     auth_changes: AsyncMutex<()>,
     account_media: AsyncMutex<()>,
-    file_changes: AsyncMutex<()>,
+    file_changes: Arc<AsyncMutex<()>>,
     mount_changes: AsyncMutex<()>,
     wallpaper_changes: AsyncMutex<()>,
     app_changes: AsyncMutex<()>,
@@ -62,6 +66,24 @@ impl AppState {
     pub async fn new(mut config: Config, logs: LogBuffer) -> anyhow::Result<Self> {
         config.prepare().await?;
         let db = db::connect(&config.data_dir.join("hublo.db")).await?;
+        let setup_token = auth::prepare_setup(&db, &config.data_dir).await?;
+        let mut allowed_hosts = HashSet::from([
+            "localhost".into(),
+            "hublo.local".into(),
+            format!("{}.local", config.mdns_name.to_ascii_lowercase()),
+        ]);
+        if let Ok(hostname) = sysinfo::System::host_name() {
+            let hostname = hostname.trim_end_matches('.').to_ascii_lowercase();
+            allowed_hosts.insert(format!("{hostname}.local"));
+            allowed_hosts.insert(hostname);
+        }
+        allowed_hosts.extend(
+            config
+                .allowed_hosts
+                .iter()
+                .map(|name| name.trim_end_matches('.').to_ascii_lowercase()),
+        );
+        let zip_slots = Arc::new(Semaphore::new(config.files.max_concurrent_zips));
         let (sampler, initial) = tokio::task::spawn_blocking(Sampler::new).await??;
         let (usage, _) = watch::channel(initial);
         let ffmpeg = std::env::var_os("PATH").and_then(|path| {
@@ -71,6 +93,12 @@ impl AppState {
         });
         Ok(Self(Arc::new(Inner {
             config,
+            allowed_hosts,
+            setup_token,
+            setup_attempts: Mutex::default(),
+            password_checks: Arc::new(Semaphore::new(2)),
+            password_changes: watch::channel(()).0,
+            zip_slots,
             db,
             usage,
             logs,
@@ -79,7 +107,7 @@ impl AppState {
             login_attempts: Mutex::default(),
             auth_changes: AsyncMutex::new(()),
             account_media: AsyncMutex::new(()),
-            file_changes: AsyncMutex::new(()),
+            file_changes: Arc::default(),
             mount_changes: AsyncMutex::new(()),
             wallpaper_changes: AsyncMutex::new(()),
             app_changes: AsyncMutex::new(()),
@@ -134,13 +162,14 @@ pub fn router(state: AppState) -> Router {
         .merge(settings::static_routes())
         .merge(apps::static_routes())
         .fallback(frontend)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::guard,
+        ))
         .with_state(state)
         .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
         .layer(middleware::from_fn(normalize_rejections))
-        .layer(SetResponseHeaderLayer::if_not_present(
-            header::X_CONTENT_TYPE_OPTIONS,
-            axum::http::HeaderValue::from_static("nosniff"),
-        ))
+        .layer(middleware::from_fn(security::headers))
         .layer(
             CompressionLayer::new()
                 .gzip(true)

@@ -1,3 +1,4 @@
+import type { Terminal } from '@xterm/xterm';
 import {
   ApiError,
   ApiErrorPayload,
@@ -22,16 +23,36 @@ import {
   User,
   Wallpaper,
 } from './types';
-import {
-  getMockFileRawUrl,
-  getMockFileText,
-  getMockThumbnailUrl,
-  mockRequest,
-  mockUploadFiles,
-} from './mock';
-import { mockDb } from './mock/store';
+let mock: typeof import('./mock') | undefined;
 
-export const IS_MOCK = import.meta.env.VITE_MOCK === '1';
+const SESSION_STORAGE = import.meta.env.VITE_MOCK === '1' ? 'hublo.mock-session-key' : 'hublo.session-key';
+
+export async function initializeApi() {
+  if (import.meta.env.VITE_MOCK === '1') {
+    mock = await import('./mock');
+    if (mock.initialSessionKey) localStorage.setItem(SESSION_STORAGE, mock.initialSessionKey);
+  }
+}
+
+function sessionKey() {
+  return localStorage.getItem(SESSION_STORAGE);
+}
+
+function clearSession(key: string | null, notify: boolean) {
+  if (key !== sessionKey()) return;
+  localStorage.removeItem(SESSION_STORAGE);
+  if (notify) unauthorizedHandler?.();
+}
+
+async function authenticate(response: Promise<User & { sessionKey: string }>): Promise<User> {
+  const { sessionKey: key, ...user } = await response;
+  localStorage.setItem(SESSION_STORAGE, key);
+  return user;
+}
+
+export function connectMockTerminal(term: Terminal) {
+  return mock?.connectTerminal(term);
+}
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -47,18 +68,20 @@ async function request<T>(
   body?: unknown,
   opts?: { skipAuthRedirect?: boolean },
 ): Promise<T> {
-  if (IS_MOCK) {
+  const key = sessionKey();
+  if (mock) {
     try {
-      return await mockRequest<T>(method, path, body);
+      return await mock.mockRequest<T>(method, path, body, key);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401 && !opts?.skipAuthRedirect) {
-        unauthorizedHandler?.();
+      if (err instanceof ApiError && err.status === 401 && path !== '/auth/login') {
+        clearSession(key, !opts?.skipAuthRedirect);
       }
       throw err;
     }
   }
 
   const headers: Record<string, string> = {};
+  if (key) headers['X-Hublo-Key'] = key;
   if (MUTATING.has(method.toUpperCase())) {
     headers['X-Hublo'] = '1';
   }
@@ -78,8 +101,8 @@ async function request<T>(
     body: fetchBody,
   });
 
-  if (res.status === 401 && !opts?.skipAuthRedirect) {
-    unauthorizedHandler?.();
+  if (res.status === 401 && path !== '/auth/login') {
+    clearSession(key, !opts?.skipAuthRedirect);
   }
 
   if (res.status === 204 || res.status === 202) {
@@ -113,8 +136,8 @@ export function uploadFilesWithProgress(
   files: File[],
   onProgress?: (percent: number) => void,
 ): Promise<FileEntry[]> {
-  if (IS_MOCK) {
-    return mockUploadFiles(dirPath, files, onProgress);
+  if (mock) {
+    return mock.mockUploadFiles(dirPath, files, onProgress);
   }
 
   return new Promise((resolve, reject) => {
@@ -128,6 +151,8 @@ export function uploadFilesWithProgress(
     xhr.open('POST', `/api/files/upload?path=${encodeURIComponent(dirPath)}`);
     xhr.withCredentials = true;
     xhr.setRequestHeader('X-Hublo', '1');
+    const key = sessionKey();
+    if (key) xhr.setRequestHeader('X-Hublo-Key', key);
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && onProgress) {
@@ -137,7 +162,7 @@ export function uploadFilesWithProgress(
 
     xhr.onload = () => {
       if (xhr.status === 401) {
-        unauthorizedHandler?.();
+        clearSession(key, true);
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
@@ -167,15 +192,15 @@ export function uploadFilesWithProgress(
 }
 
 export function getFileRawUrl(path: string, download = false): string {
-  if (IS_MOCK) {
-    return getMockFileRawUrl(path) || '#';
+  if (mock) {
+    return mock.getMockFileRawUrl(path) || '#';
   }
   return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}`;
 }
 
 export function getFileThumbnailUrl(path: string, size = 256): string | null {
-  if (IS_MOCK) {
-    return getMockThumbnailUrl(path);
+  if (mock) {
+    return mock.getMockThumbnailUrl(path);
   }
   return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}`;
 }
@@ -186,17 +211,21 @@ export function getFilesZipUrl(paths: string[]): string {
 }
 
 export async function fetchFileText(path: string): Promise<string> {
-  if (IS_MOCK) {
-    return getMockFileText(path);
+  if (mock) {
+    return mock.getMockFileText(path);
   }
-  const res = await fetch(getFileRawUrl(path, false), { credentials: 'include' });
+  const key = sessionKey();
+  const headers = new Headers();
+  if (key) headers.set('X-Hublo-Key', key);
+  const res = await fetch(getFileRawUrl(path, false), { credentials: 'include', headers });
+  if (res.status === 401) clearSession(key, true);
   if (!res.ok) throw new ApiError(res.status, 'internal', 'Could not read file');
   return await res.text();
 }
 
 export function triggerFileDownload(path: string, filename: string) {
-  if (IS_MOCK) {
-    const text = getMockFileText(path);
+  if (mock) {
+    const text = mock.getMockFileText(path);
     const blob = new Blob([text], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -217,7 +246,7 @@ export function triggerFileDownload(path: string, filename: string) {
 }
 
 export function triggerZipDownload(paths: string[]) {
-  if (IS_MOCK) {
+  if (mock) {
     const manifest = `Hublo Mock ZIP Manifest\nFiles:\n${paths.join('\n')}\n`;
     const blob = new Blob([manifest], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -233,9 +262,11 @@ export function triggerZipDownload(paths: string[]) {
   window.location.href = getFilesZipUrl(paths);
 }
 
-export function buildWsUrl(apiPath: string): string {
+export function openSocket(apiPath: string): WebSocket | null {
+  const key = sessionKey();
+  if (!key) return null;
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/api${apiPath}`;
+  return new WebSocket(`${proto}//${window.location.host}/api${apiPath}`, ['hublo', `hublo-key.${key}`]);
 }
 
 export function connectReconnectingWs(
@@ -254,7 +285,8 @@ export function connectReconnectingWs(
 
   const connect = () => {
     if (closed) return;
-    ws = new WebSocket(buildWsUrl(apiPath));
+    ws = openSocket(apiPath);
+    if (!ws) return;
     if (handlers.binaryType) ws.binaryType = handlers.binaryType;
 
     ws.onopen = () => {
@@ -291,15 +323,7 @@ export function connectReconnectingWs(
 }
 
 export function subscribeUsageStream(onUsage: (usage: Usage) => void): () => void {
-  if (IS_MOCK) {
-    onUsage(mockDb.getUsage());
-    const id = setInterval(() => {
-      if (mockDb.loggedIn) {
-        onUsage(mockDb.getUsage());
-      }
-    }, 2000);
-    return () => clearInterval(id);
-  }
+  if (mock) return mock.subscribeUsage(onUsage);
 
   const conn = connectReconnectingWs('/system/usage/stream', {
     onMessage: (ev) => {
@@ -319,26 +343,7 @@ export function subscribeContainerLogs(
   onLine: (line: string) => void,
   onStatus?: (connected: boolean) => void,
 ): () => void {
-  if (IS_MOCK) {
-    onStatus?.(true);
-    const c = mockDb.containers.find((x) => x.id === containerId || x.name === containerId);
-    const name = c?.name ?? containerId;
-    const initial = [
-      `${new Date(Date.now() - 45000).toISOString()} [${name}] INFO  Service initialized cleanly`,
-      `${new Date(Date.now() - 32000).toISOString()} [${name}] INFO  Listening on configured port(s)`,
-      `${new Date(Date.now() - 18000).toISOString()} [${name}] INFO  Healthcheck passed (200 OK)`,
-      `${new Date(Date.now() - 4000).toISOString()} [${name}] INFO  Worker pool ready (4 threads)`,
-    ];
-    initial.forEach(onLine);
-    let n = 1;
-    const id = setInterval(() => {
-      onLine(`${new Date().toISOString()} [${name}] DEBUG Heartbeat #${n++} — latency ${(4 + Math.random() * 11).toFixed(1)}ms`);
-    }, 2600);
-    return () => {
-      clearInterval(id);
-      onStatus?.(false);
-    };
-  }
+  if (mock) return mock.subscribeLogs(containerId, onLine, onStatus);
 
   const conn = connectReconnectingWs(`/docker/containers/${encodeURIComponent(containerId)}/logs?tail=200`, {
     onOpen: () => onStatus?.(true),
@@ -351,14 +356,23 @@ export function subscribeContainerLogs(
 export const api = {
   // Health & setup
   health: () => request<{ ok: true; version: string }>('GET', '/health', undefined, { skipAuthRedirect: true }),
-  setupStatus: () => request<{ needsSetup: boolean; wallpaper: Wallpaper | null }>('GET', '/setup/status', undefined, { skipAuthRedirect: true }),
-  setup: (payload: SetupPayload) => request<User>('POST', '/setup', payload, { skipAuthRedirect: true }),
+  setupStatus: () => request<{ needsSetup: boolean; setupCodeRequired: boolean; wallpaper: Wallpaper | null }>('GET', '/setup/status', undefined, { skipAuthRedirect: true }),
+  setup: (payload: SetupPayload) => authenticate(request('POST', '/setup', payload, { skipAuthRedirect: true })),
 
   // Auth & account
   login: (username: string, password: string) =>
-    request<User>('POST', '/auth/login', { username, password }, { skipAuthRedirect: true }),
-  logout: () => request<void>('POST', '/auth/logout'),
-  me: () => request<User>('GET', '/auth/me', undefined, { skipAuthRedirect: true }),
+    authenticate(request('POST', '/auth/login', { username, password }, { skipAuthRedirect: true })),
+  logout: async () => {
+    const key = sessionKey();
+    await request<void>('POST', '/auth/logout');
+    clearSession(key, false);
+  },
+  me: async () => {
+    const { username, displayName, avatarUrl } = await request<User & { sessionKey: string }>(
+      'GET', '/auth/me', undefined, { skipAuthRedirect: true },
+    );
+    return { username, displayName, avatarUrl };
+  },
   updateAccount: (payload: { displayName?: string }) => request<User>('PATCH', '/account', payload),
   changePassword: (current: string, nextPassword: string) =>
     request<void>('POST', '/account/password', { current, new: nextPassword }),

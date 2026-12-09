@@ -10,8 +10,9 @@ import { turkishGenitive } from '../../lib/format';
 
 export const OnboardingScreen: React.FC<{
   wallpaper?: Wallpaper | null;
+  codeRequired: boolean;
   onComplete: (user: User, lang: Language) => void;
-}> = ({ wallpaper, onComplete }) => {
+}> = ({ wallpaper, codeRequired, onComplete }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [language, setLanguage] = useState<Language>('tr');
   const [displayName, setDisplayName] = useState('');
@@ -19,6 +20,7 @@ export const OnboardingScreen: React.FC<{
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [deviceName, setDeviceName] = useState('');
+  const [setupCode, setSetupCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,6 +62,7 @@ export const OnboardingScreen: React.FC<{
         username: username.trim().toLowerCase(),
         password,
         deviceName: deviceName.trim(),
+        setupCode: codeRequired ? setupCode.trim() : undefined,
       });
       onComplete(user, language);
     } catch (err) {
@@ -307,6 +310,30 @@ export const OnboardingScreen: React.FC<{
                   className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[15px] text-white outline-none"
                 />
               </div>
+
+              {codeRequired && (
+                <div>
+                  <label htmlFor="setup-code" className="block text-[12px] text-[var(--text-2)] mb-1.5 ml-1">
+                    {t('onboarding.setupCode')}
+                  </label>
+                  <input
+                    id="setup-code"
+                    required
+                    type="text"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={32}
+                    aria-describedby="setup-code-hint"
+                    value={setupCode}
+                    onChange={(e) => setSetupCode(e.target.value)}
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[15px] text-white outline-none"
+                  />
+                  <p id="setup-code-hint" className="mt-1 ml-2 text-[11.5px] text-[var(--text-2)]">
+                    {t('onboarding.setupCodeHint')} <code>sudo cat /var/lib/hublo/setup-token</code>
+                  </p>
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2 text-[13px] text-[#ff8980]">

@@ -1,29 +1,33 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8420',
-        changeOrigin: true,
-        ws: true,
-      },
-      '/wallpapers': {
-        target: 'http://127.0.0.1:8420',
-        changeOrigin: true,
-      },
-      '/app-icons': {
-        target: 'http://127.0.0.1:8420',
-        changeOrigin: true,
+export default defineConfig(({ mode }) => {
+  const mock = loadEnv(mode, '.', 'VITE_').VITE_MOCK === '1';
+  return {
+    publicDir: mock ? 'mock-public' : 'public',
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8420',
+          ws: true,
+        },
+        '/wallpapers': {
+          target: 'http://127.0.0.1:8420',
+          changeOrigin: true,
+        },
+        '/app-icons': {
+          target: 'http://127.0.0.1:8420',
+          changeOrigin: true,
+        },
       },
     },
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
+    build: {
+      outDir: mock ? 'dist-mock' : 'dist',
+      emptyOutDir: true,
+      assetsInlineLimit: (path) => /\.woff2?$/.test(path) ? false : undefined,
+    },
+  };
 });

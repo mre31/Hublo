@@ -230,6 +230,7 @@ export type NetworkShareCreatePayload = {
 };
 
 export type SetupPayload = {
+  setupCode?: string;
   language: 'tr' | 'en';
   displayName: string;
   username: string;

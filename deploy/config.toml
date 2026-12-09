@@ -1,5 +1,8 @@
 listen = "0.0.0.0:8420"
 data_dir = "/var/lib/hublo"
+mdns_name = "hublo"
+allowed_hosts = []
+trusted_proxies = []
 
 [[locations]]
 id = "home"
@@ -8,6 +11,9 @@ path = "/srv/hublo"
 
 [files]
 max_upload_bytes = 10737418240
+max_zip_bytes = 10737418240
+max_zip_entries = 10000
+max_concurrent_zips = 2
 
 [mounts]
 network_root = "/mnt/hublo/net"

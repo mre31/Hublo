@@ -131,14 +131,14 @@ export const App: React.FC = () => {
   };
 
   const handleOnboardingComplete = (nextUser: User, chosenLang: Language) => {
-    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, wallpaper: prev?.wallpaper ?? null }));
+    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, setupCodeRequired: false, wallpaper: prev?.wallpaper ?? null }));
     qc.setQueryData(['settings'], { ...DEFAULT_SETTINGS, language: chosenLang });
     handleAuthSuccess(nextUser);
   };
 
   const handleLoggedOut = () => {
     qc.clear();
-    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, wallpaper: prev?.wallpaper ?? null }));
+    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, setupCodeRequired: false, wallpaper: prev?.wallpaper ?? null }));
     qc.invalidateQueries({ queryKey: ['wallpapers'] });
     navigate('/', { replace: true });
   };
@@ -159,7 +159,7 @@ export const App: React.FC = () => {
   if (setupStatus?.needsSetup) {
     return (
       <MotionConfig reducedMotion="user">
-        <OnboardingScreen wallpaper={activeWallpaper} onComplete={handleOnboardingComplete} />
+        <OnboardingScreen wallpaper={activeWallpaper} codeRequired={setupStatus.setupCodeRequired} onComplete={handleOnboardingComplete} />
       </MotionConfig>
     );
   }

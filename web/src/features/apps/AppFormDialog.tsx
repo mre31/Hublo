@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { api } from '../../api/client';
-import { App, AppCreatePayload, AppIcon, Container } from '../../api/types';
+import { ApiError, App, AppCreatePayload, AppIcon, Container } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { DialogFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
@@ -77,8 +77,8 @@ export const AppFormDialog: React.FC<{
       const { url: uploadedUrl } = await api.uploadAppIcon(file);
       setIconKind('upload');
       setIconValue(uploadedUrl);
-    } catch {
-      pushToast({ kind: 'error', title: t('common.error') });
+    } catch (error) {
+      pushToast({ kind: 'error', title: error instanceof ApiError ? error.message : t('common.error') });
     } finally {
       setUploadingIcon(false);
     }
@@ -246,7 +246,7 @@ export const AppFormDialog: React.FC<{
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="image/png,image/svg+xml,image/webp,image/jpeg"
+                  accept="image/png,image/webp,image/jpeg"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -262,6 +262,7 @@ export const AppFormDialog: React.FC<{
                   <Upload className="h-3.5 w-3.5" />
                   {uploadingIcon ? t('common.loading') : t('apps.iconUpload')}
                 </button>
+                <p className="text-[12px] text-[var(--text-2)]">{t('apps.iconUploadFormats')}</p>
                 {iconValue && <span className="text-[12px] text-[var(--text-2)] truncate">{iconValue}</span>}
               </div>
             )}

@@ -12,8 +12,8 @@ use std::{
 use async_zip::{Compression, ZipEntryBuilder, base::write::ZipFileWriter};
 use axum::{
     Json, Router,
-    body::{Body, Bytes},
-    extract::{DefaultBodyLimit, Multipart, RawQuery, State},
+    body::{Body, BodyDataStream, Bytes},
+    extract::{DefaultBodyLimit, FromRequest, Multipart, RawQuery, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -23,14 +23,19 @@ use futures_util::StreamExt;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::{
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
+    sync::Mutex,
+};
 use tokio_util::{compat::TokioAsyncReadCompatExt, io::ReaderStream};
 use uuid::Uuid;
 
 use crate::{
     AppState,
+    config::FilesConfig,
     error::{ApiJson, ApiQuery, AppError, Result, blocking},
     now,
+    security::{MEDIA_CSP, PDF_CSP, RAW_CSP},
     services::{
         media, mounts,
         paths::{self, Node, Root, VirtualPath},
@@ -451,28 +456,66 @@ fn disposition(name: &str) -> String {
 fn raw_headers(path: &VirtualPath, download: bool) -> HeaderMap {
     let mut headers = HeaderMap::new();
     let mime = mime_guess::from_path(path.name()).first_or_octet_stream();
+    let mime = mime.essence_str();
+    let pdf = mime == "application/pdf" && !download;
+    let raster = matches!(
+        mime,
+        "image/png"
+            | "image/jpeg"
+            | "image/gif"
+            | "image/webp"
+            | "image/avif"
+            | "image/bmp"
+            | "image/tiff"
+            | "image/x-icon"
+            | "image/vnd.microsoft.icon"
+    );
+    let markup = matches!(
+        mime,
+        "text/html" | "text/xml" | "application/xml" | "message/rfc822"
+    ) || mime.ends_with("+xml");
+    let text = mime.starts_with("text/")
+        || matches!(
+            mime,
+            "application/json" | "application/javascript" | "application/x-yaml"
+        );
+    let playable = !download && (mime.starts_with("video/") || mime.starts_with("audio/"));
+    let inline = !download && (raster || pdf || playable || (text && !markup));
+    let content_type = if text || markup {
+        "text/plain; charset=utf-8"
+    } else {
+        mime
+    };
     headers.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_str(mime.as_ref()).expect("valid MIME"),
+        HeaderValue::from_str(content_type).expect("valid MIME"),
     );
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-cache"),
     );
-    if download {
+    if !inline {
         headers.insert(
             header::CONTENT_DISPOSITION,
             HeaderValue::from_str(&disposition(path.name())).expect("valid filename header"),
         );
     }
-    if matches!(
-        mime.essence_str(),
-        "text/html" | "application/xhtml+xml" | "image/svg+xml" | "text/xml" | "application/xml"
-    ) {
+    let csp = if pdf {
+        PDF_CSP
+    } else if playable {
+        MEDIA_CSP
+    } else {
+        RAW_CSP
+    };
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(csp),
+    );
+    if pdf {
         headers.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'"),
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
         );
     }
     headers
@@ -687,65 +730,199 @@ async fn thumbnail(
     Ok(([(header::CONTENT_TYPE, "image/webp")], bytes).into_response())
 }
 
+const UPLOAD_IDLE: Duration = Duration::from_secs(30);
+const MAX_UPLOAD_FILES: usize = 256;
+
+struct StagedUpload {
+    file: tempfile::NamedTempFile,
+    dir: Node,
+    path: VirtualPath,
+    name: String,
+}
+
+fn upload_limit() -> AppError {
+    AppError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "upload_limit",
+        "Upload exceeds the total request size limit",
+    )
+}
+
+struct UploadStream {
+    body: futures_util::stream::Fuse<BodyDataStream>,
+    limit: u64,
+    read: u64,
+    failure: Option<AppError>,
+}
+
+impl UploadStream {
+    async fn next(&mut self) -> Result<Option<Bytes>> {
+        let chunk = tokio::time::timeout(UPLOAD_IDLE, self.body.next())
+            .await
+            .map_err(|_| {
+                AppError::new(
+                    StatusCode::REQUEST_TIMEOUT,
+                    "upload_timeout",
+                    "Upload stalled for 30 seconds",
+                )
+            })?
+            .transpose()
+            .map_err(|_| AppError::invalid("Could not read upload body"))?;
+        if let Some(data) = &chunk {
+            self.read = self.read.saturating_add(data.len() as u64);
+            if self.read > self.limit {
+                return Err(upload_limit());
+            }
+        }
+        Ok(chunk)
+    }
+}
+
 async fn upload(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<At>,
-    multipart: std::result::Result<Multipart, axum::extract::multipart::MultipartRejection>,
+    request: Request,
 ) -> Result<Json<Vec<FileEntry>>> {
-    let mut multipart = multipart.map_err(|error| AppError::invalid(error.body_text()))?;
+    let limit = state.0.config.files.max_upload_bytes;
+    if request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .is_some_and(|length| length > limit)
+    {
+        return Err(upload_limit());
+    }
     let (location, target) = locate(&state, &query.path).await?;
     let root = blocking(move || Ok(Arc::new(location.open()?))).await?;
     let base = target.clone();
     let root_ref = root.clone();
     blocking(move || root_ref.resolve(&base)?.dir()).await?;
-    let mut uploaded = Vec::new();
-    while let Some(mut field) = multipart
-        .next_field()
+
+    let (parts, body) = request.into_parts();
+    let body = Arc::new(Mutex::new(UploadStream {
+        body: body.into_data_stream().fuse(),
+        limit,
+        read: 0,
+        failure: None,
+    }));
+    let source = body.clone();
+    let multipart_body = byte_stream(async_stream::try_stream! {
+        loop {
+            let chunk = {
+                let mut source = source.lock().await;
+                match source.next().await {
+                    Ok(chunk) => Ok(chunk),
+                    Err(error) => {
+                        source.failure = Some(error);
+                        Err(io::Error::other("Upload body rejected"))
+                    }
+                }
+            };
+            let Some(chunk) = chunk? else { break };
+            yield chunk;
+        }
+    });
+    let mut multipart = Multipart::from_request(Request::from_parts(parts, multipart_body), &state)
         .await
-        .map_err(media::multipart_error)?
-    {
+        .map_err(|error| AppError::invalid(error.body_text()))?;
+    let multipart_error = |error| async {
+        body.lock()
+            .await
+            .failure
+            .take()
+            .unwrap_or_else(|| media::multipart_error(error))
+    };
+
+    let mut staged = Vec::new();
+    loop {
+        let mut field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(error) => return Err(multipart_error(error).await),
+        };
         if field.name() != Some("file") {
             continue;
+        }
+        if staged.len() == MAX_UPLOAD_FILES {
+            return Err(AppError::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "upload_limit",
+                format!("Upload exceeds the limit of {MAX_UPLOAD_FILES} files"),
+            ));
         }
         let filename = field
             .file_name()
             .ok_or_else(|| AppError::invalid("Upload part is missing its filename"))?
             .to_owned();
-        paths::upload_parts(&filename)?;
-        let _guard = state.0.file_changes.lock().await;
         let root_ref = root.clone();
         let base = target.clone();
-        let (virtual_dir, dir, staged, name) = blocking(move || {
+        let upload = blocking(move || {
             let parts = paths::upload_parts(&filename)?;
             let (name, subdirs) = parts.split_last().expect("validated upload name");
-            let (virtual_dir, dir) = root_ref.make_dirs(&base, subdirs)?;
-            let staged = paths::temp_file(&dir)?;
-            Ok((virtual_dir, dir, staged, (*name).to_owned()))
+            let (path, dir) = root_ref.make_dirs(&base, subdirs)?;
+            let file = paths::temp_file(&dir)?;
+            Ok(StagedUpload {
+                file,
+                dir,
+                path,
+                name: (*name).to_owned(),
+            })
         })
         .await?;
-        let mut file = tokio::fs::File::from_std(staged.reopen()?);
-        let mut written = 0u64;
-        while let Some(chunk) = field.chunk().await.map_err(media::multipart_error)? {
-            written = written.saturating_add(chunk.len() as u64);
-            if written > state.0.config.files.max_upload_bytes {
-                return Err(media::too_large());
+        let mut file = tokio::fs::File::from_std(upload.file.reopen()?);
+        loop {
+            match field.chunk().await {
+                Ok(Some(chunk)) => file.write_all(&chunk).await?,
+                Ok(None) => break,
+                Err(error) => return Err(multipart_error(error).await),
             }
-            file.write_all(&chunk).await?;
         }
         file.flush().await?;
-        drop(file);
-        let video = state.0.ffmpeg.is_some();
-        let result = blocking(move || {
-            let name = paths::publish_upload(staged, &dir, &name)?;
-            let node = dir.child(OsStr::new(&name))?;
-            Ok(entry(&node, &virtual_dir.join(&name), video))
-        })
-        .await?;
-        record_recent(&state, &result.path).await?;
-        uploaded.push(result);
+        staged.push(upload);
     }
-    if uploaded.is_empty() {
+    drop(multipart);
+    // The parser stops at the closing boundary. Count any remaining bytes before publishing.
+    let mut body = body.lock().await;
+    while body.next().await?.is_some() {}
+    drop(body);
+    if staged.is_empty() {
         return Err(AppError::invalid("Missing multipart file field"));
+    }
+
+    let guard = state.0.file_changes.clone().lock_owned().await;
+    let video = state.0.ffmpeg.is_some();
+    let uploaded = blocking(move || {
+        let _guard = guard;
+        for upload in &staged {
+            let current = root.resolve(&upload.path)?;
+            if current.metadata.dev() != upload.dir.metadata.dev()
+                || current.metadata.ino() != upload.dir.metadata.ino()
+            {
+                return Err(AppError::conflict(
+                    "Upload destination changed during transfer",
+                ));
+            }
+        }
+        staged
+            .into_iter()
+            .map(
+                |StagedUpload {
+                     file,
+                     dir,
+                     path,
+                     name,
+                 }| {
+                    let name = paths::publish_upload(file, &dir, &name)?;
+                    let node = dir.child(OsStr::new(&name))?;
+                    Ok(entry(&node, &path.join(&name), video))
+                },
+            )
+            .collect::<Result<Vec<_>>>()
+    })
+    .await?;
+    for result in &uploaded {
+        record_recent(&state, &result.path).await?;
     }
     Ok(Json(uploaded))
 }
@@ -1205,6 +1382,8 @@ async fn content(
     .await
 }
 
+const MAX_ZIP_PATHS: usize = 256;
+
 async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result<Response> {
     let query = query.ok_or_else(|| AppError::invalid("Specify at least one path"))?;
     let fields: Vec<(String, String)> =
@@ -1216,31 +1395,42 @@ async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result
     if paths.is_empty() {
         return Err(AppError::invalid("Specify at least one path"));
     }
+    let limits = state.0.config.files.clone();
+    if paths.len() > MAX_ZIP_PATHS {
+        return Err(AppError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "zip_limit",
+            format!("Select at most {MAX_ZIP_PATHS} top-level paths per ZIP download"),
+        ));
+    }
+    if paths.len() > limits.max_zip_entries {
+        return Err(zip_entry_limit(&limits));
+    }
+    let slot = Arc::new(state.0.zip_slots.clone().try_acquire_owned().map_err(|_| {
+        AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "zip_busy",
+            "All ZIP download slots are in use. Try again shortly.",
+        )
+    })?);
     let mut sources = Vec::new();
     for value in paths {
         sources.push(locate(&state, &value).await?);
     }
-    let nodes = blocking(move || {
-        let mut names = HashSet::new();
-        let mut nodes = Vec::new();
-        for (loc, path) in sources {
-            let node = loc.open()?.resolve(&path)?;
-            let mut counter = 0;
-            let name = loop {
-                let name = paths::collision_name(path.name(), counter);
-                if names.insert(name.clone()) {
-                    break name;
-                }
-                counter += 1;
-            };
-            nodes.push((node, name));
-        }
-        Ok(nodes)
+    let worker_slot = slot.clone();
+    let plan = blocking(move || {
+        let _slot = worker_slot;
+        plan_zip(sources, &limits)
     })
     .await?;
     let (sender, receiver) = tokio::io::duplex(64 * 1024);
-    let job = tokio::spawn(write_zip(sender, nodes));
+    let worker_slot = slot.clone();
+    let job = tokio::spawn(async move {
+        let _slot = worker_slot;
+        write_zip(sender, plan).await
+    });
     let stream = async_stream::try_stream! {
+        let _slot = slot;
         let mut reader = ReaderStream::new(receiver);
         while let Some(chunk) = reader.next().await { yield chunk?; }
         job.await.map_err(io::Error::other)?.map_err(io::Error::other)?;
@@ -1259,55 +1449,142 @@ async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result
         .into_response())
 }
 
-async fn write_zip(
-    sender: tokio::io::DuplexStream,
-    nodes: Vec<(Node, String)>,
-) -> anyhow::Result<()> {
-    let mut zip = ZipFileWriter::with_tokio(sender).force_zip64();
-    enum ArchiveSource {
-        Open(Node),
-        Child(Arc<Node>, String),
-    }
-    let mut stack: Vec<_> = nodes
-        .into_iter()
-        .rev()
-        .map(|(node, name)| (ArchiveSource::Open(node), name))
-        .collect();
+fn zip_entry_limit(limits: &FilesConfig) -> AppError {
+    AppError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "zip_limit",
+        format!(
+            "ZIP selection exceeds the limit of {} entries",
+            limits.max_zip_entries
+        ),
+    )
+}
+
+struct ZipEntry {
+    source: usize,
+    relative: Vec<String>,
+    name: String,
+    size: Option<u64>,
+}
+
+struct ZipPlan {
+    roots: Vec<Node>,
+    entries: Vec<ZipEntry>,
+}
+
+fn plan_zip(sources: Vec<(Location, VirtualPath)>, limits: &FilesConfig) -> Result<ZipPlan> {
+    let mut names = HashSet::new();
+    let mut roots = Vec::new();
+    let mut entries = Vec::new();
     let mut dirs = HashSet::new();
-    while let Some((source, name)) = stack.pop() {
-        let (node, children) = tokio::task::spawn_blocking(move || -> Result<_> {
-            let node = match source {
-                ArchiveSource::Open(node) => node,
-                ArchiveSource::Child(parent, file) => parent.child(OsStr::new(&file))?,
-            };
-            let children = if node.metadata.is_dir() {
-                node.children()?
-                    .filter_map(|entry| entry.ok().as_ref().and_then(visible_name))
-                    .collect::<Vec<_>>()
-            } else {
-                Vec::new()
-            };
-            Ok((node, children))
-        })
-        .await?
-        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-        if node.metadata.is_dir() {
-            let builder = ZipEntryBuilder::new(format!("{name}/").into(), Compression::Stored);
-            zip.write_entry_whole(builder, &[]).await?;
-            if dirs.insert((node.metadata.dev(), node.metadata.ino())) {
-                let node = Arc::new(node);
-                for file in children.into_iter().rev() {
-                    let child_name = format!("{name}/{file}");
-                    stack.push((ArchiveSource::Child(node.clone(), file), child_name));
-                }
+    let mut total = 0u64;
+    let mut remaining = limits.max_zip_entries;
+    for (loc, path) in sources {
+        let root = loc.open()?.resolve(&path)?;
+        let mut counter = 0;
+        let name = loop {
+            let name = paths::collision_name(path.name(), counter);
+            if names.insert(name.clone()) {
+                break name;
             }
-        } else if node.metadata.is_file() {
-            let file = node.read().map_err(|error| anyhow::anyhow!("{error:?}"))?;
+            counter += 1;
+        };
+        let mut pending = vec![(Vec::<String>::new(), name)];
+        while let Some((relative, name)) = pending.pop() {
+            remaining = remaining
+                .checked_sub(1)
+                .ok_or_else(|| zip_entry_limit(limits))?;
+            let child = zip_node(&root, &relative)?;
+            let node = child.as_ref().unwrap_or(&root);
+            let size = if node.metadata.is_dir() {
+                if dirs.insert((node.metadata.dev(), node.metadata.ino())) {
+                    for child in node.children()? {
+                        let child = child?;
+                        if let Some(file) = visible_name(&child) {
+                            if pending.len() == remaining {
+                                return Err(zip_entry_limit(limits));
+                            }
+                            if name.len() + file.len() >= 4096 {
+                                return Err(AppError::new(
+                                    StatusCode::PAYLOAD_TOO_LARGE,
+                                    "zip_limit",
+                                    "A path in the ZIP selection exceeds 4096 bytes",
+                                ));
+                            }
+                            let mut child_path = relative.clone();
+                            child_path.push(file.clone());
+                            pending.push((child_path, format!("{name}/{file}")));
+                        }
+                    }
+                }
+                None
+            } else if node.metadata.is_file() {
+                let size = node.metadata.len();
+                total = total
+                    .checked_add(size)
+                    .filter(|&n| n <= limits.max_zip_bytes)
+                    .ok_or_else(|| {
+                        AppError::new(
+                            StatusCode::PAYLOAD_TOO_LARGE,
+                            "zip_limit",
+                            format!(
+                                "ZIP selection exceeds the limit of {} uncompressed bytes",
+                                limits.max_zip_bytes
+                            ),
+                        )
+                    })?;
+                Some(size)
+            } else {
+                continue;
+            };
+            entries.push(ZipEntry {
+                source: roots.len(),
+                relative,
+                name,
+                size,
+            });
+        }
+        roots.push(root);
+    }
+    Ok(ZipPlan { roots, entries })
+}
+
+fn zip_node(root: &Node, relative: &[String]) -> Result<Option<Node>> {
+    let mut node = None;
+    for component in relative {
+        node = Some(node.as_ref().unwrap_or(root).child(OsStr::new(component))?);
+    }
+    Ok(node)
+}
+
+async fn write_zip(sender: tokio::io::DuplexStream, plan: ZipPlan) -> anyhow::Result<()> {
+    let mut zip = ZipFileWriter::with_tokio(sender).force_zip64();
+    let roots = Arc::new(plan.roots);
+    for ZipEntry {
+        source,
+        relative,
+        name,
+        size,
+    } in plan.entries
+    {
+        if let Some(size) = size {
+            let roots = roots.clone();
+            let file = blocking(move || {
+                let root = &roots[source];
+                let child = zip_node(root, &relative)?;
+                child.as_ref().unwrap_or(root).read()
+            })
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
             let builder = ZipEntryBuilder::new(name.into(), Compression::Deflate);
             let mut entry = zip.write_entry_stream(builder).await?;
-            let mut file = tokio::fs::File::from_std(file).compat();
-            futures_util::io::copy(&mut file, &mut entry).await?;
+            let mut file = tokio::fs::File::from_std(file).take(size).compat();
+            let copied = futures_util::io::copy(&mut file, &mut entry).await?;
+            anyhow::ensure!(copied == size, "ZIP input changed during download");
             entry.close().await?;
+        } else {
+            let builder = ZipEntryBuilder::new(format!("{name}/").into(), Compression::Stored);
+            zip.write_entry_whole(builder, &[]).await?;
         }
     }
     zip.close().await?;
