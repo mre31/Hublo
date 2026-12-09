@@ -49,6 +49,24 @@ export type SystemInfo = {
   uptimeSecs: number;
 };
 
+export type DiskUsage = {
+  mountpoint: string;
+  device: string;
+  filesystem: string;
+  used: number;
+  total: number;
+};
+
+export type NetworkInterface = {
+  name: string;
+  rxBytesPerSec: number;
+  txBytesPerSec: number;
+  rxTotalBytes: number;
+  txTotalBytes: number;
+  addresses: string[];
+  mac: string | null;
+};
+
 export type Usage = {
   ts: string;
   cpu: {
@@ -63,10 +81,12 @@ export type Usage = {
   storage: {
     used: number;
     total: number;
+    disks: DiskUsage[];
   };
   network: {
     rxBytesPerSec: number;
     txBytesPerSec: number;
+    interfaces: NetworkInterface[];
   };
   gpu: null | {
     name: string;

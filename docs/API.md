@@ -54,8 +54,18 @@ type Usage = {
   ts: string
   cpu: { percent: number; threads: number; temperatureC: number | null }
   memory: { used: number; total: number }
-  storage: { used: number; total: number }        // sum of real (non-virtual) mounted filesystems, deduped by device
-  network: { rxBytesPerSec: number; txBytesPerSec: number }
+  storage: {                                      // sum of real (non-virtual) mounted filesystems, deduped by device
+    used: number; total: number
+    disks: { mountpoint: string; device: string; filesystem: string; used: number; total: number }[]
+  }
+  network: {                                      // totals exclude loopback, Docker bridges and veth pairs
+    rxBytesPerSec: number; txBytesPerSec: number
+    interfaces: {
+      name: string; rxBytesPerSec: number; txBytesPerSec: number
+      rxTotalBytes: number; txTotalBytes: number   // since boot
+      addresses: string[]; mac: string | null
+    }[]
+  }
   gpu: null | { name: string; percent: number; memoryUsed: number | null; memoryTotal: number | null }
 }
 

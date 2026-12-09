@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Box, MoreHorizontal, RotateCw, Square, TerminalSquare } from 'lucide-react';
 import { api } from '../../api/client';
@@ -9,10 +9,12 @@ import { DialogFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
-import { formatBytesCompact } from '../../lib/format';
+import { formatBytesCompact, formatRate } from '../../lib/format';
 import { ContainerLogsDrawer } from '../apps/ContainerLogsDrawer';
+import { DiskList, InterfaceList } from './UsageDetails';
 
-type MetricTab = 'cpu' | 'memory' | 'storage' | 'gpu';
+const TABS = ['cpu', 'memory', 'storage', 'network', 'gpu'] as const;
+type MetricTab = (typeof TABS)[number];
 
 export const LiveUsageDialog: React.FC = () => {
   const navigate = useNavigate();
@@ -21,7 +23,10 @@ export const LiveUsageDialog: React.FC = () => {
   const { pushToast } = useToast();
   const usage = useLiveUsage();
 
-  const [activeTab, setActiveTab] = useState<MetricTab>('cpu');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<MetricTab>(
+    () => TABS.find((tab) => tab === searchParams.get('tab')) ?? 'cpu',
+  );
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [logsTarget, setLogsTarget] = useState<{ id: string; name: string } | null>(null);
 
@@ -52,6 +57,8 @@ export const LiveUsageDialog: React.FC = () => {
   const storageTotal = usage?.storage.total ?? 1;
   const storagePct = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
   const gpu = usage?.gpu ?? null;
+  const rx = usage?.network.rxBytesPerSec ?? 0;
+  const tx = usage?.network.txBytesPerSec ?? 0;
 
   const sortedStats = useMemo(() => {
     const copy = [...stats];
@@ -82,7 +89,7 @@ export const LiveUsageDialog: React.FC = () => {
         zIndexClass="z-50"
         ariaLabel={t('usage.title')}
       >
-        <div className="p-5 sm:p-6 flex flex-col max-h-[80dvh]" onClick={() => setMenuOpenId(null)}>
+        <div className="p-5 sm:p-6 flex flex-col max-h-[80dvh] overflow-y-auto" onClick={() => setMenuOpenId(null)}>
           {/* Title */}
           <div className="flex items-center justify-between mb-5">
             <h1 className="text-[22px] font-semibold tracking-tight text-white">{t('usage.title')}</h1>
@@ -92,8 +99,8 @@ export const LiveUsageDialog: React.FC = () => {
             </span>
           </div>
 
-          {/* 4 Stat Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {/* Stat Cards */}
+          <div className="grid shrink-0 grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             <StatCard
               active={activeTab === 'cpu'}
               onClick={() => setActiveTab('cpu')}
@@ -119,6 +126,14 @@ export const LiveUsageDialog: React.FC = () => {
               percent={storagePct}
             />
             <StatCard
+              active={activeTab === 'network'}
+              onClick={() => setActiveTab('network')}
+              label={t('widget.network')}
+              value={`↓ ${formatRate(rx)}`}
+              compact
+              subline={`↑ ${formatRate(tx)}`}
+            />
+            <StatCard
               active={activeTab === 'gpu'}
               onClick={() => setActiveTab('gpu')}
               label={t('widget.gpu')}
@@ -134,9 +149,13 @@ export const LiveUsageDialog: React.FC = () => {
             />
           </div>
 
-          {/* Per-container usage list */}
-          <div className="mt-4 flex-1 min-h-0 overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.05]">
-            {dockerUnavailable ? (
+          {/* Details of the selected metric: disks, interfaces or containers */}
+          <div className="mt-4 flex-1 min-h-[220px] overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.05]">
+            {activeTab === 'storage' ? (
+              <DiskList disks={usage?.storage.disks ?? []} />
+            ) : activeTab === 'network' ? (
+              <InterfaceList interfaces={usage?.network.interfaces ?? []} />
+            ) : dockerUnavailable ? (
               <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
                 {t('apps.dockerUnavailable')}
               </div>
@@ -258,8 +277,9 @@ const StatCard: React.FC<{
   label: string;
   value: string;
   subline: string;
-  percent: number;
-}> = ({ active, onClick, label, value, subline, percent }) => (
+  percent?: number;
+  compact?: boolean;
+}> = ({ active, onClick, label, value, subline, percent, compact }) => (
   <button
     type="button"
     onClick={onClick}
@@ -270,15 +290,18 @@ const StatCard: React.FC<{
     }`}
   >
     <div className="text-[12.5px] font-medium text-[var(--text-2)]">{label}</div>
-    <div className="mt-1.5 text-[26px] leading-tight font-semibold tracking-tight text-white tabular-nums">
+    <div className={`mt-1.5 ${compact ? 'text-[19px]' : 'text-[26px]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
       {value}
     </div>
     <div className="mt-3">
       <div className="text-[11.5px] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
-      <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+      {/* A transfer rate has no ceiling, so the network card keeps the space but draws no bar. */}
+      <div
+        className={`mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden ${percent == null ? 'invisible' : ''}`}
+      >
         <div
           className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
-          style={{ width: `${Math.max(2, Math.min(100, percent))}%` }}
+          style={{ width: `${Math.max(2, Math.min(100, percent ?? 0))}%` }}
         />
       </div>
     </div>
