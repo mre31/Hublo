@@ -65,8 +65,8 @@ const SidebarStorageCard: React.FC = () => {
       </div>
       <div className="mt-3.5 h-2 w-full rounded-full bg-white/10 overflow-hidden">
         <div
-          className="h-full w-full origin-left rounded-full bg-white/90 transition-transform duration-500"
-          style={{ transform: `scaleX(${Math.max(3, storagePct) / 100})` }}
+          className="h-full rounded-full bg-white/90 transition-all duration-500"
+          style={{ width: `${Math.max(3, storagePct)}%` }}
         />
       </div>
     </div>

@@ -459,13 +459,16 @@ export const DesktopView: React.FC<{
                 const down = app.healthCheck && statusMap.get(app.id)?.status === 'down';
 
                 return (
-                  <a
+                  <m.a
                     key={app.id}
                     href={app.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    whileHover={{ scale: 1.05, y: -2 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                     title={[app.name, app.description, down && t('desktop.statusDown')].filter(Boolean).join(' — ')}
-                    className="group flex flex-col items-center rounded-2xl transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="group flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl"
                   >
                     <div className="relative">
                       <AppIconView
@@ -490,7 +493,7 @@ export const DesktopView: React.FC<{
                       className={`mt-2 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
                       {app.name}
                     </span>
-                  </a>
+                  </m.a>
                 );
               })}
             </div>

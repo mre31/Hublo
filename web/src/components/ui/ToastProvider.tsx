@@ -61,8 +61,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   {typeof toast.progress === 'number' && (
                     <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                       <div
-                        className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-150"
-                        style={{ transform: `scaleX(${Math.max(0, Math.min(100, toast.progress)) / 100})` }}
+                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-150"
+                        style={{ width: `${Math.max(0, Math.min(100, toast.progress))}%` }}
                       />
                     </div>
                   )}
