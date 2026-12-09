@@ -404,7 +404,7 @@ export const SettingsWindow: React.FC<{
 
         <div className="flex flex-col lg:flex-row gap-8 xl:gap-10 items-start">
           {/* LEFT DEVICE COLUMN */}
-          <aside className="w-full lg:w-[340px] xl:w-[385px] shrink-0 space-y-5">
+          <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-0 lg:-mx-6 lg:max-h-[calc(100dvh-192px)] lg:w-[388px] lg:overflow-y-auto lg:px-6 lg:pb-3 no-scrollbar xl:w-[433px]">
             {/* Device Mini Preview Card + Avatar */}
             <div className="relative">
               <div
