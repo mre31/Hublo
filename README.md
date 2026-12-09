@@ -26,8 +26,8 @@ Hublo is an early release (0.1) built for a single user.
 ## Install
 
 ```sh
-git clone https://github.com/mre31/hublo.git
-cd hublo
+git clone https://github.com/mre31/Hublo.git
+cd Hublo
 npm --prefix web ci
 npm --prefix web run build
 cargo build --release --manifest-path server/Cargo.toml
@@ -82,3 +82,7 @@ npm --prefix web run lint
 | `web/` | React, TypeScript and Vite frontend |
 | `deploy/` | Installer, systemd units, polkit and sudoers rules |
 | `docs/` | [Scope](docs/SCOPE.md), [API](docs/API.md), [design](docs/DESIGN.md) and [backend](docs/BACKEND.md) notes (some in Turkish) |
+
+## License
+
+[MIT](LICENSE)
