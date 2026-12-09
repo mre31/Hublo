@@ -6,6 +6,7 @@ import {
   AppUpdatePayload,
   BlockDevice,
   Container,
+  ImageUpdates,
   ContainerStats,
   DockerStatus,
   FileEntry,
@@ -306,6 +307,36 @@ class MockDatabase {
     error: null,
   };
 
+  /** Containers whose registry image moved on; the mock "pulls" them after a short delay. */
+  outdated = new Set(['jellyfin', 'immich-server']);
+  updateJobs = new Map<string, { step: 'pulling' | 'recreating'; startedAt: number }>();
+  updatesCheckedAt: string | null = '2026-12-09T05:00:00Z';
+
+  getImageUpdates(): ImageUpdates {
+    const now = Date.now();
+    for (const [name, job] of this.updateJobs) {
+      const elapsed = now - job.startedAt;
+      if (elapsed > 3500) {
+        this.updateJobs.delete(name);
+        this.outdated.delete(name);
+      } else {
+        job.step = elapsed > 2000 ? 'recreating' : 'pulling';
+      }
+    }
+    return {
+      checkedAt: this.updatesCheckedAt,
+      checking: false,
+      items: this.containers.map((c) => {
+        const job = this.updateJobs.get(c.name);
+        return {
+          name: c.name,
+          status: this.outdated.has(c.name) ? 'available' : 'current',
+          job: job ? { state: 'running', step: job.step, error: null } : null,
+        };
+      }),
+    };
+  }
+
   containers: Container[] = [
     {
       id: 'c1a9f001',
@@ -320,6 +351,7 @@ class MockDatabase {
       id: 'c1a9f002',
       name: 'immich-server',
       image: 'ghcr.io/immich-app/immich-server:v1.124',
+      composeProject: 'immich',
       state: 'running',
       status: 'Up 14 days',
       ports: [{ private: 2283, public: 2283, protocol: 'tcp' }],

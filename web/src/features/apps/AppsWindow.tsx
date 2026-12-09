@@ -13,6 +13,7 @@ import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@d
 import { CSS } from '@dnd-kit/utilities';
 import {
   AlertTriangle,
+  ArrowUpCircle,
   Box,
   Edit3,
   ExternalLink,
@@ -26,14 +27,31 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { ApiError, App, AppStatus } from '../../api/types';
+import { ApiError, App, AppStatus, Container, ImageUpdateItem } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { WindowFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
-import { useI18n } from '../../i18n';
+import { TranslationKey, useI18n } from '../../i18n';
 import { AppFormDialog } from './AppFormDialog';
 import { ContainerLogsDrawer } from './ContainerLogsDrawer';
+
+const updateErrorKey = (code: string): TranslationKey => {
+  switch (code) {
+    case 'pull_failed':
+      return 'apps.updateFailed.pull_failed';
+    case 'rolled_back':
+      return 'apps.updateFailed.rolled_back';
+    case 'not_updatable':
+      return 'apps.updateFailed.not_updatable';
+    case 'docker_unavailable':
+      return 'apps.updateFailed.docker_unavailable';
+    case 'inspect_failed':
+      return 'apps.updateFailed.inspect_failed';
+    default:
+      return 'apps.updateFailed.recreate_failed';
+  }
+};
 
 const SortableAppTile: React.FC<{
   app: App;
@@ -189,6 +207,57 @@ export const AppsWindow: React.FC = () => {
     refetchInterval: tab === 'containers' ? 8000 : false,
   });
 
+  const [updateTarget, setUpdateTarget] = useState<Container | null>(null);
+  const { data: imageUpdates } = useQuery({
+    queryKey: ['docker-updates'],
+    queryFn: () => api.dockerUpdates(),
+    retry: false,
+    enabled: dockerStatus?.available !== false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (data?.checking || data?.items.some((item) => item.job?.state === 'running')) return 2000;
+      return tab === 'containers' ? 60_000 : false;
+    },
+  });
+  const updateByName = useMemo(
+    () => new Map<string, ImageUpdateItem>((imageUpdates?.items ?? []).map((item) => [item.name, item])),
+    [imageUpdates],
+  );
+  const availableUpdates = (imageUpdates?.items ?? []).filter(
+    (item) => item.status === 'available' && containers.some((c) => c.name === item.name),
+  ).length;
+
+  // A finished update replaces the container, so the list and stats must be read again.
+  const runningUpdates = (imageUpdates?.items ?? []).filter((item) => item.job?.state === 'running').length;
+  const previousRunning = React.useRef(0);
+  React.useEffect(() => {
+    if (previousRunning.current > 0 && runningUpdates < previousRunning.current) {
+      qc.invalidateQueries({ queryKey: ['docker-containers'] });
+      qc.invalidateQueries({ queryKey: ['docker-stats'] });
+    }
+    previousRunning.current = runningUpdates;
+  }, [runningUpdates, qc]);
+
+  const handleUpdate = async () => {
+    const target = updateTarget;
+    if (!target) return;
+    setUpdateTarget(null);
+    try {
+      await api.dockerUpdateContainer(target.id);
+      qc.invalidateQueries({ queryKey: ['docker-updates'] });
+    } catch {
+      pushToast({ kind: 'error', title: t('common.error') });
+    }
+  };
+
+  const handleCheckUpdates = async () => {
+    try {
+      qc.setQueryData(['docker-updates'], await api.dockerUpdates(true));
+    } catch {
+      pushToast({ kind: 'error', title: t('common.error') });
+    }
+  };
+
   const dockerUnavailable =
     dockerStatus?.available === false ||
     (containersError instanceof ApiError && containersError.code === 'docker_unavailable');
@@ -283,8 +352,36 @@ export const AppsWindow: React.FC = () => {
                 }`}
               >
                 {t('apps.tabContainers')} {!dockerUnavailable && `(${containers.length})`}
+                {availableUpdates > 0 && (
+                  <span
+                    title={t('apps.updatesCount', { count: availableUpdates })}
+                    className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle"
+                  />
+                )}
               </button>
             </div>
+
+            {tab === 'containers' && !dockerUnavailable && (
+              <button
+                type="button"
+                disabled={imageUpdates?.checking}
+                onClick={handleCheckUpdates}
+                title={
+                  imageUpdates?.checkedAt
+                    ? t('apps.updatesCheckedAt', {
+                        time: new Date(imageUpdates.checkedAt).toLocaleTimeString(undefined, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      })
+                    : undefined
+                }
+                className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-4 py-2 text-[13.5px] font-medium text-white/90 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${imageUpdates?.checking ? 'animate-spin' : ''}`} />
+                {imageUpdates?.checking ? t('apps.updatesChecking') : t('apps.updatesCheck')}
+              </button>
+            )}
 
             {tab === 'apps' && (
               <>
@@ -373,6 +470,9 @@ export const AppsWindow: React.FC = () => {
               {containers.map((c) => {
                 const isRunning = c.state === 'running';
                 const busy = busyContainer === c.id;
+                const update = updateByName.get(c.name);
+                const job = update?.job ?? null;
+                const updating = job?.state === 'running';
                 const stateDot =
                   c.state === 'running'
                     ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
@@ -395,6 +495,28 @@ export const AppsWindow: React.FC = () => {
                           <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] text-[var(--text-2)]">
                             {c.status}
                           </span>
+                          {job?.state === 'running' ? (
+                            <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-300">
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                              {t(
+                                job.step === 'queued'
+                                  ? 'apps.updateQueued'
+                                  : job.step === 'pulling'
+                                    ? 'apps.updatePulling'
+                                    : 'apps.updateRecreating',
+                              )}
+                            </span>
+                          ) : job?.state === 'failed' ? (
+                            <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] text-[#ff847b]">
+                              {t(updateErrorKey(job.error))}
+                            </span>
+                          ) : (
+                            update?.status === 'available' && (
+                              <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-300">
+                                {t('apps.updateAvailable')}
+                              </span>
+                            )
+                          )}
                         </div>
                         <div className="mt-0.5 text-[12.5px] text-[var(--text-3)] truncate">
                           {c.image}
@@ -417,6 +539,16 @@ export const AppsWindow: React.FC = () => {
 
                     {/* Controls */}
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {update?.status === 'available' && !updating && (
+                        <button
+                          type="button"
+                          onClick={() => setUpdateTarget(c)}
+                          className="flex items-center gap-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 px-3 py-1.5 text-[12.5px] font-medium text-amber-200 cursor-pointer transition-colors"
+                        >
+                          <ArrowUpCircle className="h-3.5 w-3.5" />
+                          {t('apps.updateAction')}
+                        </button>
+                      )}
                       {!isRunning ? (
                         <button
                           type="button"
@@ -486,6 +618,17 @@ export const AppsWindow: React.FC = () => {
         danger
         onCancel={() => setDeletingApp(null)}
         onConfirm={handleDeleteApp}
+      />
+
+      <ConfirmDialog
+        open={Boolean(updateTarget)}
+        title={t('apps.updateTitle', { name: updateTarget?.name ?? '' })}
+        description={
+          t('apps.updateConfirm') + (updateTarget?.composeProject ? ' ' + t('apps.updateConfirmCompose') : '')
+        }
+        confirmLabel={t('apps.updateAction')}
+        onCancel={() => setUpdateTarget(null)}
+        onConfirm={handleUpdate}
       />
 
       {/* Container Logs */}

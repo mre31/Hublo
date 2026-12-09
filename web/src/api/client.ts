@@ -9,6 +9,7 @@ import {
   BlockDevice,
   Container,
   ContainerStats,
+  ImageUpdates,
   DockerStatus,
   FileEntry,
   FileListResponse,
@@ -474,6 +475,10 @@ export const api = {
   dockerStatus: () => request<DockerStatus>('GET', '/docker/status'),
   dockerContainers: () => request<Container[]>('GET', '/docker/containers'),
   dockerStats: () => request<ContainerStats[]>('GET', '/docker/stats'),
+  dockerUpdates: (force = false) =>
+    request<ImageUpdates>('GET', `/docker/updates${force ? '?force=true' : ''}`),
+  dockerUpdateContainer: (id: string) =>
+    request<void>('POST', `/docker/containers/${encodeURIComponent(id)}/update`),
   dockerContainerAction: (id: string, action: 'start' | 'stop' | 'restart') =>
     request<void>('POST', `/docker/containers/${encodeURIComponent(id)}/${action}`),
 

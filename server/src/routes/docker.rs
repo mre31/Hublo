@@ -17,10 +17,7 @@ use bollard::{
     API_DEFAULT_VERSION, Docker,
     container::LogOutput,
     errors::Error,
-    models::{
-        ContainerCpuStats, ContainerSummary, ContainerSummaryStateEnum as DockerState,
-        PortSummaryTypeEnum,
-    },
+    models::{ContainerCpuStats, ContainerSummaryStateEnum as DockerState, PortSummaryTypeEnum},
     query_parameters::{ListContainersOptionsBuilder, LogsOptionsBuilder, StatsOptionsBuilder},
 };
 use futures_util::{StreamExt, stream};
@@ -44,6 +41,8 @@ struct Container {
     status: String,
     ports: Vec<Port>,
     created_at: String,
+    /// Set for containers started by docker compose.
+    compose_project: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -77,6 +76,7 @@ pub fn routes() -> Router<AppState> {
         .route("/docker/containers/{id}/stop", post(stop))
         .route("/docker/containers/{id}/restart", post(restart))
         .route("/docker/containers/{id}/logs", get(logs))
+        .merge(super::docker_update::routes())
 }
 
 const SOCKET: &str = "/var/run/docker.sock";
@@ -84,6 +84,7 @@ const SOCKET: &str = "/var/run/docker.sock";
 const QUICK_TIMEOUT: u64 = 15;
 /// Stopping waits for the container's own grace period (10 s by default), so it needs more room.
 const ACTION_TIMEOUT: u64 = 180;
+const PULL_TIMEOUT: u64 = 3600;
 const STATS_TTL: Duration = Duration::from_secs(2);
 const MAX_LOG_TAIL: usize = 10_000;
 
@@ -100,10 +101,12 @@ pub struct Client {
     quick: OnceCell<Docker>,
     action: OnceCell<Docker>,
     stats: tokio::sync::Mutex<Option<(Instant, Arc<Vec<ContainerStats>>)>>,
+    pull: OnceCell<Docker>,
+    pub(super) updates: super::docker_update::Shared,
 }
 
 impl Client {
-    async fn quick(&self) -> Result<Docker> {
+    pub(super) async fn quick(&self) -> Result<Docker> {
         self.quick
             .get_or_try_init(|| negotiated(SOCKET, QUICK_TIMEOUT))
             .await
@@ -111,7 +114,16 @@ impl Client {
             .map_err(docker_error)
     }
 
-    async fn action(&self) -> Result<Docker> {
+    /// Pulling an image can take far longer than any other call.
+    pub(super) async fn pull(&self) -> Result<Docker> {
+        self.pull
+            .get_or_try_init(|| negotiated(SOCKET, PULL_TIMEOUT))
+            .await
+            .cloned()
+            .map_err(docker_error)
+    }
+
+    pub(super) async fn action(&self) -> Result<Docker> {
         self.action
             .get_or_try_init(|| negotiated(SOCKET, ACTION_TIMEOUT))
             .await
@@ -120,7 +132,7 @@ impl Client {
     }
 }
 
-fn docker_error(error: Error) -> AppError {
+pub(super) fn docker_error(error: Error) -> AppError {
     match error {
         Error::DockerResponseServerError {
             status_code: 404, ..
@@ -172,9 +184,8 @@ async fn status(State(state): State<AppState>) -> Json<serde_json::Value> {
     })
 }
 
-fn container_name(summary: &ContainerSummary, id: &str) -> String {
-    summary
-        .names
+pub(super) fn container_name(names: &Option<Vec<String>>, id: &str) -> String {
+    names
         .as_ref()
         .and_then(|names| names.first())
         .map(|name| name.trim_start_matches('/').to_owned())
@@ -193,7 +204,7 @@ async fn containers(State(state): State<AppState>) -> Result<Json<Vec<Container>
         .into_iter()
         .filter_map(|entry| {
             let id = entry.id.clone()?;
-            let name = container_name(&entry, &id);
+            let name = container_name(&entry.names, &id);
             let state = match entry.state {
                 Some(DockerState::RUNNING) => "running",
                 Some(DockerState::EXITED | DockerState::STOPPED | DockerState::STOPPING) => {
@@ -226,6 +237,11 @@ async fn containers(State(state): State<AppState>) -> Result<Json<Vec<Container>
                 name,
                 state,
                 ports,
+                compose_project: entry
+                    .labels
+                    .as_ref()
+                    .and_then(|labels| labels.get("com.docker.compose.project"))
+                    .cloned(),
                 image: entry.image.unwrap_or_default(),
                 status: entry.status.unwrap_or_default(),
                 created_at: timestamp(entry.created.unwrap_or_default()),
@@ -288,7 +304,7 @@ async fn sample_stats(docker: &Docker) -> Result<Vec<ContainerStats>> {
         .map(|container| {
             async move {
                 let id = container.id.clone()?;
-                let name = container_name(&container, &id);
+                let name = container_name(&container.names, &id);
                 let options = StatsOptionsBuilder::default()
                     .stream(false)
                     .one_shot(false)

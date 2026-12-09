@@ -110,6 +110,7 @@ type Container = {
   status: string                    // docker human string, "Up 3 days"
   ports: { private: number; public: number | null; protocol: "tcp" | "udp" }[]
   createdAt: string
+  composeProject: string | null     // docker compose project, when started by compose
 }
 type ContainerStats = { id: string; name: string; cpuPercent: number; memoryUsed: number; memoryLimit: number }
 
@@ -223,6 +224,8 @@ Health check: `GET` with 5 s timeout, invalid TLS certs accepted, redirects foll
 | GET | `/api/docker/status` | | `{ available: boolean; version: string \| null; error: string \| null }` |
 | GET | `/api/docker/containers` | | `Container[]` (all, incl. stopped) |
 | POST | `/api/docker/containers/:id/start` \| `/stop` \| `/restart` | | 204 |
+| GET | `/api/docker/updates[?force=true]` | | `{ checkedAt: string \| null; checking: boolean; items: { name: string; status: "available" \| "current" \| "unknown"; job: null \| { state: "running"; step: "queued" \| "pulling" \| "recreating" } \| { state: "failed"; error: "pull_failed" \| "rolled_back" \| "recreate_failed" \| "not_updatable" \| "docker_unavailable" \| "inspect_failed" } }[] }`. Cached for 6 h (10 min after a failed check); `force=true` rechecks at most every 5 min. The Docker daemon asks the registry, so private registries use the daemon's credentials. `unknown` means a local build, an image pinned by digest or ID, or an unreachable registry. |
+| POST | `/api/docker/containers/:id/update` | | `202`. Pulls the image again and, if it changed, recreates the container with the same settings (ports, binds, anonymous volumes, networks and aliases, labels incl. Compose labels, restart policy). Runs in the background, one container at a time; progress is in `/docker/updates`. The old container is restored if the new one fails to start. `409` while that container is already updating. |
 | GET | `/api/docker/stats` | | `ContainerStats[]` (running only) |
 | WS | `/api/docker/containers/:id/logs?tail=200` | | server pushes text frames, one log line each (stdout+stderr, timestamps) |
 
