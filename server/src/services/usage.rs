@@ -8,7 +8,13 @@ use serde::Serialize;
 use sysinfo::{Components, CpuRefreshKind, Disks, Networks, RefreshKind, System};
 use tokio::{process::Command, sync::watch};
 
-use crate::{now, services::mounts::mount_table};
+use crate::{
+    now,
+    services::{
+        mounts::mount_table,
+        net::{is_link_local, is_virtual_interface},
+    },
+};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,7 +22,7 @@ pub struct Usage {
     ts: String,
     cpu: Cpu,
     memory: Capacity,
-    storage: Capacity,
+    storage: Storage,
     network: Network,
     gpu: Option<Gpu>,
 }
@@ -29,8 +35,24 @@ struct Cpu {
     temperature_c: Option<f32>,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Serialize)]
 struct Capacity {
+    used: u64,
+    total: u64,
+}
+
+#[derive(Clone, Default, Serialize)]
+struct Storage {
+    used: u64,
+    total: u64,
+    disks: Vec<DiskUsage>,
+}
+
+#[derive(Clone, Serialize)]
+struct DiskUsage {
+    mountpoint: String,
+    device: String,
+    filesystem: String,
     used: u64,
     total: u64,
 }
@@ -40,6 +62,19 @@ struct Capacity {
 struct Network {
     rx_bytes_per_sec: u64,
     tx_bytes_per_sec: u64,
+    interfaces: Vec<Interface>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Interface {
+    name: String,
+    rx_bytes_per_sec: u64,
+    tx_bytes_per_sec: u64,
+    rx_total_bytes: u64,
+    tx_total_bytes: u64,
+    addresses: Vec<String>,
+    mac: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -102,20 +137,7 @@ impl Sampler {
             })
             .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
             .map(|(_, temp)| temp);
-        let mut network = Network {
-            rx_bytes_per_sec: 0,
-            tx_bytes_per_sec: 0,
-        };
-        if elapsed > 0.0 {
-            for (_, interface) in self.networks.iter().filter(|(name, _)| *name != "lo") {
-                network.rx_bytes_per_sec = network
-                    .rx_bytes_per_sec
-                    .saturating_add((interface.received() as f64 / elapsed) as u64);
-                network.tx_bytes_per_sec = network
-                    .tx_bytes_per_sec
-                    .saturating_add((interface.transmitted() as f64 / elapsed) as u64);
-            }
-        }
+        let network = self.network(elapsed);
         Usage {
             ts: now(),
             cpu: Cpu {
@@ -133,10 +155,60 @@ impl Sampler {
         }
     }
 
-    fn storage(&self) -> Capacity {
+    /// Physical and tunnel interfaces only: bridges and veth pairs would count container traffic twice.
+    fn network(&self, elapsed: f64) -> Network {
+        let rate = |bytes: u64| {
+            if elapsed > 0.0 {
+                (bytes as f64 / elapsed) as u64
+            } else {
+                0
+            }
+        };
+        let mut interfaces: Vec<Interface> = self
+            .networks
+            .iter()
+            .filter_map(|(name, data)| {
+                let name = name.to_string_lossy().into_owned();
+                if name == "lo" || is_virtual_interface(&name) {
+                    return None;
+                }
+                let mut addresses: Vec<_> = data
+                    .ip_networks()
+                    .iter()
+                    .map(|entry| entry.addr)
+                    .filter(|ip| !is_link_local(ip))
+                    .collect();
+                addresses.sort();
+                let mac = data.mac_address();
+                Some(Interface {
+                    name,
+                    rx_bytes_per_sec: rate(data.received()),
+                    tx_bytes_per_sec: rate(data.transmitted()),
+                    rx_total_bytes: data.total_received(),
+                    tx_total_bytes: data.total_transmitted(),
+                    addresses: addresses.iter().map(ToString::to_string).collect(),
+                    mac: (!mac.is_unspecified()).then(|| mac.to_string()),
+                })
+            })
+            .collect();
+        // Interfaces with an address first, so unplugged ports sink to the bottom.
+        interfaces.sort_by(|a, b| {
+            a.addresses
+                .is_empty()
+                .cmp(&b.addresses.is_empty())
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        Network {
+            rx_bytes_per_sec: interfaces.iter().map(|i| i.rx_bytes_per_sec).sum(),
+            tx_bytes_per_sec: interfaces.iter().map(|i| i.tx_bytes_per_sec).sum(),
+            interfaces,
+        }
+    }
+
+    fn storage(&self) -> Storage {
         let mounts = mount_table().unwrap_or_default();
         let mut seen = HashSet::new();
-        let mut capacity = Capacity::default();
+        let mut storage = Storage::default();
         for disk in self.disks.iter() {
             let Some(mount) = mounts
                 .iter()
@@ -179,13 +251,22 @@ impl Sampler {
             };
             if seen.insert(identity) {
                 let total = disk.total_space();
-                capacity.total = capacity.total.saturating_add(total);
-                capacity.used = capacity
-                    .used
-                    .saturating_add(total.saturating_sub(disk.available_space()));
+                let used = total.saturating_sub(disk.available_space());
+                storage.total = storage.total.saturating_add(total);
+                storage.used = storage.used.saturating_add(used);
+                storage.disks.push(DiskUsage {
+                    mountpoint: mount.path.to_string_lossy().into_owned(),
+                    device: mount.source.clone(),
+                    filesystem: mount.filesystem.clone(),
+                    used,
+                    total,
+                });
             }
         }
-        capacity
+        storage
+            .disks
+            .sort_by(|a, b| a.mountpoint.cmp(&b.mountpoint));
+        storage
     }
 }
 

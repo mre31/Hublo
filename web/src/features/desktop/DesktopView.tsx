@@ -16,7 +16,6 @@ import {
 import { api } from '../../api/client';
 import { AppStatus, Settings, Usage, User, WidgetId } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
-import { HubloLogo } from '../../components/icons/HubloIcons';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
 import { formatBytesCompact, formatRate, formatTemp, greetingKey } from '../../lib/format';
@@ -35,7 +34,7 @@ const WidgetCard: React.FC<{
   usage: Usage | null;
   settings: Settings;
   statuses: AppStatus[];
-  onOpenUsage: () => void;
+  onOpenUsage: (tab: 'cpu' | 'memory' | 'storage' | 'network') => void;
   onOpenApps: () => void;
 }> = ({ widgetId, usage, settings, statuses, onOpenUsage, onOpenApps }) => {
   const { t, lang } = useI18n();
@@ -49,7 +48,7 @@ const WidgetCard: React.FC<{
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
-        onClick={onOpenUsage}
+        onClick={() => onOpenUsage('cpu')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
         <div className="flex items-center justify-between text-[12.5px] text-white/65">
@@ -87,7 +86,7 @@ const WidgetCard: React.FC<{
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
-        onClick={onOpenUsage}
+        onClick={() => onOpenUsage('memory')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
         <div className="flex items-center justify-between text-[12.5px] text-white/65">
@@ -125,7 +124,7 @@ const WidgetCard: React.FC<{
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
-        onClick={onOpenUsage}
+        onClick={() => onOpenUsage('storage')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
         <div className="flex items-center justify-between text-[12.5px] text-white/65">
@@ -161,7 +160,7 @@ const WidgetCard: React.FC<{
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
-        onClick={onOpenUsage}
+        onClick={() => onOpenUsage('network')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
         <div className="flex items-center justify-between text-[12.5px] text-white/65">
@@ -293,15 +292,14 @@ export const DesktopView: React.FC<{
         hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
     >
-      {/* Top branding + Greeting */}
+      {/* Greeting */}
       <motion.header
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
         className="flex flex-col items-center text-center"
       >
-        <HubloLogo size={36} className="opacity-95 drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)]" />
-        <h1 className="mt-3.5 text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
+        <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
           {greeting}
         </h1>
       </motion.header>
@@ -322,7 +320,7 @@ export const DesktopView: React.FC<{
               usage={usage}
               settings={settings}
               statuses={appStatuses}
-              onOpenUsage={() => navigate('/live-usage')}
+              onOpenUsage={(tab) => navigate(`/live-usage?tab=${tab}`)}
               onOpenApps={() => navigate('/apps')}
             />
           ))}

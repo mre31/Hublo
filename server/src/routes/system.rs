@@ -19,7 +19,10 @@ use crate::{
     auth::Session,
     error::{ApiJson, ApiQuery, AppError, Result, blocking},
     nonempty,
-    services::usage::Usage,
+    services::{
+        net::{is_link_local, is_virtual_interface},
+        usage::Usage,
+    },
 };
 
 #[derive(Serialize)]
@@ -77,9 +80,7 @@ async fn info(State(state): State<AppState>) -> Result<Json<SystemInfo>> {
             .flat_map(|(_, network)| network.ip_networks().iter())
             .map(|entry| entry.addr)
             .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
-            .filter(
-                |ip| !matches!(ip, std::net::IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfe80),
-            )
+            .filter(|ip| !is_link_local(ip))
             .collect();
         let mut ips: Vec<_> = ips.into_iter().collect();
         ips.sort_by_key(ip_rank);
@@ -216,15 +217,6 @@ async fn logs(
             .collect()
     };
     Ok(Json(serde_json::json!({"lines": lines})))
-}
-
-/// Docker bridges, veth pairs and similar never carry the address users type in a browser.
-fn is_virtual_interface(name: &str) -> bool {
-    [
-        "docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxc",
-    ]
-    .iter()
-    .any(|prefix| name.starts_with(prefix))
 }
 
 /// LAN (RFC 1918) IPv4 first, then other IPv4 (e.g. Tailscale 100.64/10), then IPv6.

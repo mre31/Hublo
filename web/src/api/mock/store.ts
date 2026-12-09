@@ -727,6 +727,8 @@ class MockDatabase {
     const memUsed = Math.round(memTotal * (0.41 + wave2 * 0.04));
     const storageTotal = 12 * 1024 ** 4;
     const storageUsed = Math.round(4.47 * 1024 ** 4);
+    const rx = Math.round(1_850_000 + Math.abs(wave) * 4_200_000 + Math.random() * 450_000);
+    const tx = Math.round(620_000 + Math.abs(wave2) * 1_500_000 + Math.random() * 200_000);
 
     return {
       ts: nowIso(),
@@ -742,10 +744,34 @@ class MockDatabase {
       storage: {
         used: storageUsed,
         total: storageTotal,
+        disks: [
+          { mountpoint: '/', device: '/dev/nvme0n1p2', filesystem: 'ext4', used: Math.round(storageUsed * 0.07), total: 1024 ** 4 },
+          { mountpoint: '/mnt/data', device: '/dev/sda1', filesystem: 'btrfs', used: Math.round(storageUsed * 0.93), total: storageTotal - 1024 ** 4 },
+        ],
       },
       network: {
-        rxBytesPerSec: Math.round(1_850_000 + Math.abs(wave) * 4_200_000 + Math.random() * 450_000),
-        txBytesPerSec: Math.round(620_000 + Math.abs(wave2) * 1_500_000 + Math.random() * 200_000),
+        rxBytesPerSec: rx,
+        txBytesPerSec: tx,
+        interfaces: [
+          {
+            name: 'enp3s0',
+            rxBytesPerSec: rx,
+            txBytesPerSec: tx,
+            rxTotalBytes: 48.2 * 1024 ** 3 + this.usageTick * rx,
+            txTotalBytes: 12.7 * 1024 ** 3 + this.usageTick * tx,
+            addresses: ['192.168.1.42'],
+            mac: '3c:7c:3f:1a:9b:02',
+          },
+          {
+            name: 'tailscale0',
+            rxBytesPerSec: 0,
+            txBytesPerSec: 0,
+            rxTotalBytes: 310 * 1024 ** 2,
+            txTotalBytes: 1.4 * 1024 ** 3,
+            addresses: ['100.101.102.103'],
+            mac: null,
+          },
+        ],
       },
       gpu: {
         name: 'AMD Radeon 780M',

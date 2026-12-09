@@ -217,6 +217,10 @@ const tr = {
   'usage.restartContainer': 'Yeniden başlat',
   'usage.stopContainer': 'Durdur',
   'usage.live': 'Canlı',
+  'usage.noDisks': 'Disk bulunamadı.',
+  'usage.noInterfaces': 'Ağ arayüzü bulunamadı.',
+  'usage.noAddress': 'IP adresi yok',
+  'usage.sinceBoot': 'Açılıştan beri ↓ {down} · ↑ {up}',
 
   // Terminal
   'terminal.title': 'Terminal',
@@ -534,6 +538,10 @@ const en: Record<TranslationKey, string> = {
   'usage.restartContainer': 'Restart',
   'usage.stopContainer': 'Stop',
   'usage.live': 'Live',
+  'usage.noDisks': 'No disks found.',
+  'usage.noInterfaces': 'No network interfaces found.',
+  'usage.noAddress': 'No IP address',
+  'usage.sinceBoot': 'Since boot ↓ {down} · ↑ {up}',
 
   // Terminal
   'terminal.title': 'Terminal',
