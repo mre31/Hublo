@@ -443,6 +443,15 @@ pub fn temp_file(dir: &Node) -> Result<tempfile::NamedTempFile> {
         .tempfile_in(dir.path())?)
 }
 
+/// A staged upload becomes the user's file, so it follows the umask like any other new file.
+/// `temp_file` would leave it readable by Hublo alone.
+pub fn upload_file(dir: &Node) -> Result<tempfile::NamedTempFile> {
+    Ok(tempfile::Builder::new()
+        .prefix(TEMP_PREFIX)
+        .permissions(fs::Permissions::from_mode(0o666))
+        .tempfile_in(dir.path())?)
+}
+
 fn temp_dir(dir: &Node) -> Result<tempfile::TempDir> {
     Ok(tempfile::Builder::new()
         .prefix(TEMP_PREFIX)
@@ -713,12 +722,18 @@ mod tests {
         let root = Root::open(fixture.path()).unwrap();
         let node = root.resolve(&VirtualPath::parse("/home").unwrap()).unwrap();
         fs::write(fixture.path().join("photo.jpg"), "original").unwrap();
+        let ordinary = File::create(fixture.path().join("ordinary")).unwrap();
         for index in 1..=2 {
-            let mut staged = temp_file(&node).unwrap();
+            let mut staged = upload_file(&node).unwrap();
             staged.write_all(b"new").unwrap();
             let published = publish_upload(staged, &node, "photo.jpg").unwrap();
             assert_eq!(published, format!("photo ({index}).jpg"));
-            assert_eq!(fs::read(fixture.path().join(published)).unwrap(), b"new");
+            let published = fixture.path().join(published);
+            assert_eq!(fs::read(&published).unwrap(), b"new");
+            assert_eq!(
+                fs::metadata(published).unwrap().mode(),
+                ordinary.metadata().unwrap().mode()
+            );
         }
         assert_eq!(
             fs::read(fixture.path().join("photo.jpg")).unwrap(),

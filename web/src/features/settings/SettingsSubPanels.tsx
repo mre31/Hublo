@@ -141,8 +141,9 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
       setNewPw('');
       setConfirmPw('');
       pushToast({ kind: 'success', title: t('settings.passwordUpdated') });
-    } catch {
-      pushToast({ kind: 'error', title: t('common.error') });
+    } catch (error) {
+      const wrong = error instanceof ApiError && error.code === 'wrong_password';
+      pushToast({ kind: 'error', title: t(wrong ? 'settings.wrongPassword' : 'common.error') });
     } finally {
       setSavingPw(false);
     }

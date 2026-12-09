@@ -652,6 +652,8 @@ async fn thumbnail(
             return Err(AppError::not_found("Thumbnail unavailable"));
         }
         let mut hash = Sha256::new();
+        // Bump when rendering changes so that stale cached thumbnails are not served.
+        hash.update(b"v2");
         hash.update(path.to_string());
         for number in [
             node.metadata.dev(),
@@ -676,8 +678,7 @@ async fn thumbnail(
         blocking(move || {
             let mut reader = image::ImageReader::with_format(BufReader::new(node.read()?), format);
             media::limits(&mut reader);
-            let image = reader
-                .decode()
+            let image = media::oriented(reader)
                 .map_err(|_| AppError::not_found("Thumbnail unavailable"))?;
             media::webp(&image.thumbnail(size, size))
         })
@@ -861,7 +862,7 @@ async fn upload(
             let parts = paths::upload_parts(&filename)?;
             let (name, subdirs) = parts.split_last().expect("validated upload name");
             let (path, dir) = root_ref.make_dirs(&base, subdirs)?;
-            let file = paths::temp_file(&dir)?;
+            let file = paths::upload_file(&dir)?;
             Ok(StagedUpload {
                 file,
                 dir,
@@ -1082,11 +1083,90 @@ fn open_trash(path: &FsPath) -> Result<Node> {
     Root::open(path)?.resolve(&VirtualPath::parse("/trash")?)
 }
 
+/// Reserved by `TEMP_PREFIX`, so it never appears in listings, searches, ZIPs or copies.
+const LOCATION_TRASH: &str = ".hublo-trash";
+
+fn location_trash(root: &Node) -> Result<Node> {
+    let dir = root.child(OsStr::new(LOCATION_TRASH))?;
+    dir.dir()?;
+    Ok(dir)
+}
+
+/// Pick a trash directory which needs no copy. Items on other filesystems stay on their own drive.
+fn trash_for(location: &Location, parent: &Node, central: &Arc<Node>) -> Arc<Node> {
+    if parent.metadata.dev() == central.metadata.dev() {
+        return central.clone();
+    }
+    let local = || -> Result<Node> {
+        let root = location.open()?.resolve(&VirtualPath::parse("/root")?)?;
+        match paths::mkdir(&root, LOCATION_TRASH) {
+            Err(error) if error.status != StatusCode::CONFLICT => return Err(error),
+            _ => {}
+        }
+        let dir = location_trash(&root)?;
+        if dir.metadata.dev() != parent.metadata.dev() {
+            return Err(AppError::conflict("Trash is on another filesystem"));
+        }
+        Ok(dir)
+    };
+    // A read-only location root still allows trashing, by copying to the central trash.
+    local().map_or_else(|_| central.clone(), Arc::new)
+}
+
+struct Trashed {
+    dir: Arc<Node>,
+    /// The location holding the item, or `None` for the central trash.
+    location: Option<String>,
+    item: TrashItem,
+}
+
+/// Find items by their unique ID. A USB drive can come back under another location ID.
+/// Items on a drive which is not connected are left out.
+async fn locate_trash(state: &AppState, items: Vec<TrashItem>) -> Result<Vec<Trashed>> {
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let locations = all_locations(state).await?;
+    let central = trash_dir(state);
+    blocking(move || {
+        let central = Arc::new(open_trash(&central)?);
+        let locals: Vec<_> = locations
+            .iter()
+            .filter_map(|location| {
+                let root = location
+                    .open()
+                    .ok()?
+                    .resolve(&VirtualPath::parse("/root").ok()?)
+                    .ok()?;
+                Some((location.id.clone(), Arc::new(location_trash(&root).ok()?)))
+            })
+            .collect();
+        Ok(items
+            .into_iter()
+            .filter_map(|item| {
+                let name = OsStr::new(&item.id);
+                let (location, dir) = if central.child(name).is_ok() {
+                    (None, central.clone())
+                } else {
+                    let (id, dir) = locals.iter().find(|(_, dir)| dir.child(name).is_ok())?;
+                    (Some(id.clone()), dir.clone())
+                };
+                Some(Trashed {
+                    dir,
+                    location,
+                    item,
+                })
+            })
+            .collect())
+    })
+    .await
+}
+
 async fn trash(State(state): State<AppState>, ApiJson(data): ApiJson<Paths>) -> Result<StatusCode> {
     let _guard = state.0.file_changes.lock().await;
     let sources = resolve_sources(&state, data.paths).await?;
     let trash_path = trash_dir(&state);
-    let (dir, sources) = blocking(move || {
+    let sources = blocking(move || {
         let mut prepared = Vec::new();
         for (location, path) in sources {
             let root = location.open()?;
@@ -1109,17 +1189,23 @@ async fn trash(State(state): State<AppState>, ApiJson(data): ApiJson<Paths>) -> 
                 },
                 deleted_at: now(),
             };
-            prepared.push((parent, item));
+            prepared.push((location, parent, item));
         }
-        Ok((Arc::new(open_trash(&trash_path)?), prepared))
+        let central = Arc::new(open_trash(&trash_path)?);
+        Ok(prepared
+            .into_iter()
+            .map(|(location, parent, item)| {
+                let dest = trash_for(&location, &parent, &central);
+                (parent, dest, item)
+            })
+            .collect::<Vec<_>>())
     })
     .await?;
-    for (parent, item) in sources {
+    for (parent, dest, item) in sources {
         sqlx::query("INSERT INTO trash (id, name, original_path, kind, size, deleted_at) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(&item.id).bind(&item.name).bind(&item.original_path).bind(&item.kind)
             .bind(item.size).bind(item.deleted_at).execute(&state.0.db).await?;
         let id = item.id.clone();
-        let dest = dir.clone();
         if let Err(error) = blocking(move || {
             paths::move_item(&parent, OsStr::new(&item.name), &dest, OsStr::new(&id))
         })
@@ -1147,17 +1233,13 @@ async fn stored_trash(state: &AppState) -> Result<Vec<TrashItem>> {
 
 async fn list_trash(State(state): State<AppState>) -> Result<Json<Vec<TrashItem>>> {
     let items = stored_trash(&state).await?;
-    let directory = trash_dir(&state);
-    blocking(move || {
-        let directory = open_trash(&directory)?;
-        Ok(Json(
-            items
-                .into_iter()
-                .filter(|item| directory.child(OsStr::new(&item.id)).is_ok())
-                .collect(),
-        ))
-    })
-    .await
+    Ok(Json(
+        locate_trash(&state, items)
+            .await?
+            .into_iter()
+            .map(|trashed| trashed.item)
+            .collect(),
+    ))
 }
 
 async fn choose_trash(state: &AppState, ids: Option<Vec<String>>) -> Result<Vec<TrashItem>> {
@@ -1180,34 +1262,38 @@ async fn choose_trash(state: &AppState, ids: Option<Vec<String>>) -> Result<Vec<
 async fn restore(State(state): State<AppState>, ApiJson(data): ApiJson<Ids>) -> Result<StatusCode> {
     let _guard = state.0.file_changes.lock().await;
     let items = choose_trash(&state, Some(data.ids)).await?;
-    let dir = trash_dir(&state);
-    let mut plans = Vec::new();
-    for item in items {
-        let (loc, path) = locate(&state, &item.original_path).await?;
-        plans.push((loc, path, item));
+    let wanted = items.len();
+    let found = locate_trash(&state, items).await?;
+    if found.len() != wanted {
+        return Err(AppError::not_found("Trash item not found"));
     }
-    let (dir, plans) = blocking(move || {
-        let dir = Arc::new(open_trash(&dir)?);
-        let plans = plans
+    let mut plans = Vec::new();
+    for trashed in found {
+        let mut path = VirtualPath::parse(&trashed.item.original_path)?;
+        if let Some(id) = &trashed.location {
+            path.id.clone_from(id);
+        }
+        let location = location(&state, &path.id).await?;
+        plans.push((location, path, trashed));
+    }
+    let plans = blocking(move || {
+        plans
             .into_iter()
-            .map(|(loc, path, item)| {
+            .map(|(loc, path, trashed)| {
                 let (parent, leaf) = loc.open()?.parent(&path)?;
-                dir.child(OsStr::new(&item.id))?;
                 match parent.child(OsStr::new(&leaf)) {
                     Ok(_) => return Err(AppError::conflict("Original path is occupied")),
                     Err(error) if error.status == StatusCode::NOT_FOUND => {}
                     Err(error) => return Err(error),
                 }
-                Ok((parent, leaf, item.id))
+                Ok((trashed.dir, parent, leaf, trashed.item.id))
             })
-            .collect::<Result<Vec<_>>>()?;
-        Ok((dir, plans))
+            .collect::<Result<Vec<_>>>()
     })
     .await?;
-    for (parent, name, id) in plans {
-        let from = dir.clone();
+    for (dir, parent, name, id) in plans {
         let target = id.clone();
-        blocking(move || paths::move_item(&from, OsStr::new(&target), &parent, OsStr::new(&name)))
+        blocking(move || paths::move_item(&dir, OsStr::new(&target), &parent, OsStr::new(&name)))
             .await?;
         delete_metadata(&state, &id).await?;
     }
@@ -1228,10 +1314,8 @@ async fn delete_trash(
     };
     let _guard = state.0.file_changes.lock().await;
     let items = choose_trash(&state, data.ids).await?;
-    let dir = trash_dir(&state);
-    let dir = blocking(move || Ok(Arc::new(open_trash(&dir)?))).await?;
-    for item in items {
-        let dir = dir.clone();
+    // Items on disconnected drives keep their metadata until the drive returns.
+    for Trashed { dir, item, .. } in locate_trash(&state, items).await? {
         let id = item.id.clone();
         blocking(move || {
             let path = dir.path().join(&id);

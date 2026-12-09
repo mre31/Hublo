@@ -27,6 +27,20 @@ let mock: typeof import('./mock') | undefined;
 
 const SESSION_STORAGE = import.meta.env.VITE_MOCK === '1' ? 'hublo.mock-session-key' : 'hublo.session-key';
 
+// Read-only key for URLs which the browser loads itself (images, video, downloads).
+const MEDIA_STORAGE = `${SESSION_STORAGE}.media`;
+
+type Keys = { sessionKey: string; mediaKey: string };
+
+function storeKeys({ sessionKey: key, mediaKey }: Keys) {
+  localStorage.setItem(SESSION_STORAGE, key);
+  localStorage.setItem(MEDIA_STORAGE, mediaKey);
+}
+
+function mediaParam() {
+  return `&mk=${localStorage.getItem(MEDIA_STORAGE) ?? ''}`;
+}
+
 export async function initializeApi() {
   if (import.meta.env.VITE_MOCK === '1') {
     mock = await import('./mock');
@@ -41,12 +55,13 @@ function sessionKey() {
 function clearSession(key: string | null, notify: boolean) {
   if (key !== sessionKey()) return;
   localStorage.removeItem(SESSION_STORAGE);
+  localStorage.removeItem(MEDIA_STORAGE);
   if (notify) unauthorizedHandler?.();
 }
 
-async function authenticate(response: Promise<User & { sessionKey: string }>): Promise<User> {
-  const { sessionKey: key, ...user } = await response;
-  localStorage.setItem(SESSION_STORAGE, key);
+async function authenticate(response: Promise<User & Keys>): Promise<User> {
+  const { sessionKey: key, mediaKey, ...user } = await response;
+  storeKeys({ sessionKey: key, mediaKey });
   return user;
 }
 
@@ -135,7 +150,10 @@ async function request<T>(
   return (await res.text()) as unknown as T;
 }
 
-export function uploadFilesWithProgress(
+// Matches MAX_UPLOAD_FILES on the server.
+const UPLOAD_BATCH = 256;
+
+export async function uploadFilesWithProgress(
   dirPath: string,
   files: File[],
   onProgress?: (percent: number) => void,
@@ -144,6 +162,27 @@ export function uploadFilesWithProgress(
     return mock.mockUploadFiles(dirPath, files, onProgress);
   }
 
+  const total = files.reduce((sum, f) => sum + f.size, 0) || 1;
+  const uploaded: FileEntry[] = [];
+  let sent = 0;
+  for (let start = 0; start < files.length; start += UPLOAD_BATCH) {
+    const batch = files.slice(start, start + UPLOAD_BATCH);
+    const size = batch.reduce((sum, f) => sum + f.size, 0);
+    uploaded.push(
+      ...(await uploadBatch(dirPath, batch, (fraction) => {
+        onProgress?.(Math.round(((sent + fraction * size) / total) * 100));
+      })),
+    );
+    sent += size;
+  }
+  return uploaded;
+}
+
+function uploadBatch(
+  dirPath: string,
+  files: File[],
+  onProgress: (fraction: number) => void,
+): Promise<FileEntry[]> {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
     for (const f of files) {
@@ -159,8 +198,8 @@ export function uploadFilesWithProgress(
     if (key) xhr.setRequestHeader('X-Hublo-Key', key);
 
     xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable && onProgress) {
-        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      if (ev.lengthComputable) {
+        onProgress(ev.loaded / ev.total);
       }
     };
 
@@ -199,24 +238,24 @@ export function getFileRawUrl(path: string, download = false): string {
   if (mock) {
     return mock.getMockFileRawUrl(path) || '#';
   }
-  return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}`;
+  return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}${mediaParam()}`;
 }
 
 export function getFileThumbnailUrl(path: string, size = 256): string | null {
   if (mock) {
     return mock.getMockThumbnailUrl(path);
   }
-  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}`;
+  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}${mediaParam()}`;
 }
 
 export function getFilesZipUrl(paths: string[]): string {
   const qs = paths.map((p) => `paths=${encodeURIComponent(p)}`).join('&');
-  return `/api/files/zip?${qs}`;
+  return `/api/files/zip?${qs}${mediaParam()}`;
 }
 
-export async function fetchFileText(path: string): Promise<string> {
+export async function fetchFileText(path: string): Promise<{ text: string; editable: boolean }> {
   if (mock) {
-    return mock.getMockFileText(path);
+    return { text: mock.getMockFileText(path), editable: true };
   }
   const key = sessionKey();
   const headers = new Headers();
@@ -224,7 +263,13 @@ export async function fetchFileText(path: string): Promise<string> {
   const res = await fetch(getFileRawUrl(path, false), { credentials: 'include', headers });
   if (res.status === 401) clearSession(key, true);
   if (!res.ok) throw new ApiError(res.status, 'internal', 'Could not read file');
-  return await res.text();
+  const bytes = await res.arrayBuffer();
+  // Saving writes UTF-8, so another encoding would be destroyed. Keep a BOM if there is one.
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), editable: true };
+  } catch {
+    return { text: new TextDecoder().decode(bytes), editable: false };
+  }
 }
 
 export function triggerFileDownload(path: string, filename: string) {
@@ -372,9 +417,10 @@ export const api = {
     clearSession(key, false);
   },
   me: async () => {
-    const { username, displayName, avatarUrl } = await request<User & { sessionKey: string }>(
+    const { username, displayName, avatarUrl, mediaKey } = await request<User & Keys>(
       'GET', '/auth/me', undefined, { skipAuthRedirect: true },
     );
+    if (mediaKey) localStorage.setItem(MEDIA_STORAGE, mediaKey);
     return { username, displayName, avatarUrl };
   },
   updateAccount: (payload: { displayName?: string }) => request<User>('PATCH', '/account', payload),

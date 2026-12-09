@@ -7,7 +7,7 @@ This file is the single source of truth between `server/` (Rust) and `web/` (Rea
 - Base path: `/api`. JSON bodies, `camelCase` field names (serde `rename_all = "camelCase"`).
 - Timestamps: ISO 8601 UTC strings (`"2026-12-09T10:00:00Z"`). Sizes: bytes as integers. Durations: seconds.
 - API authentication uses the HttpOnly, `SameSite=Lax` cookie `hublo_session` and the `X-Hublo-Key` header. Setup and login issue a new key. `GET /api/auth/me` requires the key and echoes it. Store the key for the current browser origin and sign in again if it is missing or rejected.
-- Public endpoints are `GET /api/health`, `GET /api/setup/status`, `POST /api/setup`, and `POST /api/auth/login`. Direct GET/HEAD URLs for raw files, thumbnails, ZIPs, and account avatar images accept a valid session cookie alone. These requests leave session expiry unchanged.
+- Public endpoints are `GET /api/health`, `GET /api/setup/status`, `POST /api/setup`, and `POST /api/auth/login`. Direct GET/HEAD URLs for raw files, thumbnails, and ZIPs need the session cookie plus the read-only media key as `?mk=<mediaKey>`, because the browser cannot attach headers to them and cookies are shared by every port on a host. Account avatar images accept the cookie alone. Direct URL requests leave session expiry unchanged.
 - WebSockets require the session cookie, a matching HTTP(S) `Origin` with scheme, host, and port, and the offers `Sec-WebSocket-Protocol: hublo, hublo-key.<sessionKey>`. The server negotiates `hublo`. Logout closes sockets for the revoked session, expiry closes idle sockets, and a password change closes every existing socket. The session used to change the password can open new sockets.
 - Every request must use an allowed `Host`. IP literals, `localhost`, `hublo.local`, the machine hostname, its `.local` form, the configured mDNS alias, and `allowed_hosts` are accepted independently of port. Vite development uses a localhost proxy that preserves the browser-visible host. Unknown hosts return `403 forbidden`.
 - All responses include CSP, `X-Frame-Options`, `Referrer-Policy: no-referrer`, and `X-Content-Type-Options: nosniff`. The SPA permits scripts and frames from its own origin, inline styles, and external images. Framing is denied outside the same-origin inline PDF exception.
@@ -17,7 +17,7 @@ This file is the single source of truth between `server/` (Rust) and `web/` (Rea
   type ApiError = { error: { code: string; message: string } }
   // codes: "unauthorized" | "forbidden" | "not_found" | "invalid_input" | "conflict"
   //        | "already_setup" | "rate_limited" | "auth_busy" | "zip_limit" | "zip_busy"
-  //        | "share_password_required" | "upload_limit" | "upload_timeout"
+  //        | "share_password_required" | "wrong_password" | "upload_limit" | "upload_timeout"
   //        | "docker_unavailable" | "unsupported" | "internal"
   ```
 - Successful mutations with nothing to return: `204 No Content`.
@@ -35,7 +35,7 @@ the location to its real directory, canonicalizes, and rejects anything that esc
 
 ```ts
 type User = { username: string; displayName: string; avatarUrl: string | null }
-type AuthenticatedUser = User & { sessionKey: string }
+type AuthenticatedUser = User & { sessionKey: string; mediaKey: string }
 
 type SystemInfo = {
   deviceName: string        // user-chosen, e.g. "Emre's Hublo"
@@ -161,7 +161,7 @@ The one-time setup code is required while `setupCodeRequired` is true, including
 | POST | `/api/auth/logout` | | 204, revokes the session and its sockets |
 | GET | `/api/auth/me` | | `AuthenticatedUser` |
 | PATCH | `/api/account` | `{ displayName? }` | `User` |
-| POST | `/api/account/password` | `{ current, new }` | 204, invalidates other sessions and closes existing sockets |
+| POST | `/api/account/password` | `{ current, new }` | 204, invalidates other sessions and closes existing sockets. `403 wrong_password` for an incorrect current password |
 | POST | `/api/account/avatar` | multipart `file` (image ≤ 5 MB) | `User` |
 | GET | `/api/account/avatar/:file` | | avatar image with cookie-only access |
 
@@ -228,7 +228,7 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | POST | `/api/files/rename` | `{ path, newName }` | `FileEntry` |
 | POST | `/api/files/move` | `{ paths: string[], destination: string }` | 204 |
 | POST | `/api/files/copy` | `{ paths: string[], destination: string }` | 204 |
-| POST | `/api/files/trash` | `{ paths: string[] }` | 204 (moves into `<dataDir>/trash`) |
+| POST | `/api/files/trash` | `{ paths: string[] }` | 204. Moves into `<dataDir>/trash`, or into `<location>/.hublo-trash` for items on another filesystem so that nothing is copied |
 | GET | `/api/files/trash` | | `TrashItem[]` |
 | POST | `/api/files/trash/restore` | `{ ids: string[] }` | 204 |
 | DELETE | `/api/files/trash` | `{ ids?: string[] }` (omit = empty all) | 204 |

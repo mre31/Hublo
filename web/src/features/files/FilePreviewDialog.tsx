@@ -31,23 +31,26 @@ export const FilePreviewDialog: React.FC<{
   const isTxt = isPreviewableText(entry.name, entry.mime);
 
   const [textContent, setTextContent] = useState<string>('');
-  const [loadingText, setLoadingText] = useState(false);
+  // Saving is only offered once the whole file was read, otherwise it would overwrite it.
+  const [textState, setTextState] = useState<'loading' | 'ready' | 'readonly' | 'error'>('loading');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [crlf, setCrlf] = useState(false);
 
   useEffect(() => {
     if (!isTxt) return;
     let active = true;
-    setLoadingText(true);
+    setTextState('loading');
+    setEditing(false);
     fetchFileText(entry.path)
-      .then((txt) => {
-        if (active) setTextContent(txt);
+      .then(({ text, editable }) => {
+        if (!active) return;
+        setTextContent(text);
+        setCrlf(/\r\n/.test(text) && !/(^|[^\r])\n/.test(text));
+        setTextState(editable ? 'ready' : 'readonly');
       })
       .catch(() => {
-        if (active) setTextContent('');
-      })
-      .finally(() => {
-        if (active) setLoadingText(false);
+        if (active) setTextState('error');
       });
     return () => {
       active = false;
@@ -57,7 +60,9 @@ export const FilePreviewDialog: React.FC<{
   const handleSave = async () => {
     setSaving(true);
     try {
-      await api.fileSaveContent(entry.path, textContent);
+      // A textarea turns CRLF into LF while editing.
+      const content = crlf ? textContent.replace(/\r?\n/g, '\r\n') : textContent;
+      await api.fileSaveContent(entry.path, content);
       setEditing(false);
       pushToast({ kind: 'success', title: t('files.previewSaved'), subtitle: entry.name });
       onSaved?.();
@@ -78,10 +83,11 @@ export const FilePreviewDialog: React.FC<{
           <h3 className="text-[16px] font-semibold text-white truncate">{entry.name}</h3>
           <p className="text-[12.5px] text-[var(--text-2)] tabular-nums">
             {formatBytes(entry.size)} · {formatDate(entry.modified, lang)}
+            {isTxt && textState === 'readonly' && ` · ${t('files.previewReadOnly')}`}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {isTxt && !editing && (
+          {isTxt && textState === 'ready' && !editing && (
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -151,8 +157,10 @@ export const FilePreviewDialog: React.FC<{
             className="w-full h-[62dvh] rounded-xl bg-white"
           />
         ) : isTxt ? (
-          loadingText ? (
-            <div className="text-[14px] text-[var(--text-2)]">{t('common.loading')}</div>
+          textState === 'loading' || textState === 'error' ? (
+            <div className="text-[14px] text-[var(--text-2)]">
+              {t(textState === 'loading' ? 'common.loading' : 'files.previewReadFailed')}
+            </div>
           ) : editing ? (
             <textarea
               value={textContent}

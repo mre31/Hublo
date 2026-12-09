@@ -55,6 +55,7 @@ struct AuthenticatedUser {
     #[serde(flatten)]
     user: User,
     session_key: String,
+    media_key: String,
 }
 
 #[derive(Clone, Copy)]
@@ -231,22 +232,27 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
     let hash = token_hash(&token);
     // Subscribe before checking the database so an upgrade racing a password change is closed.
     let password_change = state.0.password_changes.subscribe();
-    let stored: Option<Vec<u8>> =
-        sqlx::query_scalar("SELECT key_hash FROM sessions WHERE token_hash = ? AND expires_at > ?")
-            .bind(&hash)
-            .bind(Utc::now().timestamp())
-            .fetch_optional(&state.0.db)
-            .await?;
-    let Some(stored) = stored else {
+    let stored: Option<(Vec<u8>, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT key_hash, media_hash FROM sessions WHERE token_hash = ? AND expires_at > ?",
+    )
+    .bind(&hash)
+    .bind(Utc::now().timestamp())
+    .fetch_optional(&state.0.db)
+    .await?;
+    let Some((stored, stored_media)) = stored else {
         return Err(AppError::unauthorized("Session has expired"));
     };
-    let media = !websocket
-        && matches!(*method, Method::GET | Method::HEAD)
-        && (matches!(path, "/files/raw" | "/files/thumbnail" | "/files/zip")
-            || path
-                .strip_prefix("/account/avatar/")
-                .is_some_and(|file| !file.contains('/')));
-    if media {
+    // Elements such as <img> and <video> cannot send headers. Cookies are shared by every port
+    // on a host, so file URLs also carry a read-only key which only Hublo's origin knows.
+    let direct = !websocket && matches!(*method, Method::GET | Method::HEAD);
+    let avatar = path
+        .strip_prefix("/account/avatar/")
+        .is_some_and(|file| !file.contains('/'));
+    let file = matches!(path, "/files/raw" | "/files/thumbnail" | "/files/zip")
+        && query_media_key(request.uri().query())
+            .zip(stored_media)
+            .is_some_and(|(key, stored)| matches_hash(&key, &stored));
+    if direct && (avatar || file) {
         return Ok(None);
     }
 
@@ -259,18 +265,21 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
             .and_then(|value| value.to_str().ok())
     };
     let key = key
-        .filter(|key| key.len() == 64 && bool::from(token_hash(key).as_slice().ct_eq(&stored)))
+        .filter(|key| matches_hash(key, &stored))
         .ok_or_else(|| AppError::unauthorized("Sign in again to continue"))?
         .to_owned();
 
     let now = Utc::now().timestamp();
-    let update =
-        sqlx::query("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?")
-            .bind(now + MAX_AGE)
-            .bind(&hash)
-            .bind(now)
-            .execute(&state.0.db)
-            .await?;
+    // Sessions created before media keys existed receive their hash here.
+    let update = sqlx::query(
+        "UPDATE sessions SET expires_at = ?, media_hash = ? WHERE token_hash = ? AND expires_at > ?",
+    )
+    .bind(now + MAX_AGE)
+    .bind(token_hash(&media_key(&key)))
+    .bind(&hash)
+    .bind(now)
+    .execute(&state.0.db)
+    .await?;
     if update.rows_affected() == 0 {
         return Err(AppError::unauthorized("Session has expired"));
     }
@@ -312,6 +321,21 @@ fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
+fn matches_hash(secret: &str, stored: &[u8]) -> bool {
+    secret.len() == 64 && bool::from(token_hash(secret).as_slice().ct_eq(stored))
+}
+
+fn media_key(session_key: &str) -> String {
+    hex::encode(token_hash(&format!("hublo-media:{session_key}")))
+}
+
+fn query_media_key(query: Option<&str>) -> Option<String> {
+    serde_urlencoded::from_str::<Vec<(String, String)>>(query?)
+        .ok()?
+        .into_iter()
+        .find_map(|(name, value)| (name == "mk").then_some(value))
+}
+
 fn cookie(token: &str, lifetime: i64, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
@@ -334,18 +358,22 @@ async fn create_session(tx: &mut Transaction<'_, Sqlite>) -> Result<(String, Str
         .await?;
     let token = random_secret();
     let key = random_secret();
-    sqlx::query("INSERT INTO sessions (token_hash, expires_at, key_hash) VALUES (?, ?, ?)")
-        .bind(token_hash(&token))
-        .bind(epoch + MAX_AGE)
-        .bind(token_hash(&key))
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, expires_at, key_hash, media_hash) VALUES (?, ?, ?, ?)",
+    )
+    .bind(token_hash(&token))
+    .bind(epoch + MAX_AGE)
+    .bind(token_hash(&key))
+    .bind(token_hash(&media_key(&key)))
+    .execute(&mut **tx)
+    .await?;
     Ok((token, key))
 }
 
 fn auth_response(user: User, key: String) -> Json<AuthenticatedUser> {
     Json(AuthenticatedUser {
         user,
+        media_key: media_key(&key),
         session_key: key,
     })
 }
@@ -650,7 +678,12 @@ async fn password(
         .fetch_one(&state.0.db)
         .await?;
     if data.current.len() > 4096 || !verify_password(&state, data.current, current).await? {
-        return Err(AppError::unauthorized("Current password is incorrect"));
+        // Not 401: the session is fine, and clients sign out on 401.
+        return Err(AppError::new(
+            StatusCode::FORBIDDEN,
+            "wrong_password",
+            "Current password is incorrect",
+        ));
     }
     let hash = hash_password(data.new).await?;
     let mut tx = state.0.db.begin().await?;

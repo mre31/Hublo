@@ -9,7 +9,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use image::{DynamicImage, ImageFormat, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 
 use crate::error::{AppError, Result};
 
@@ -63,16 +63,34 @@ pub fn decode(bytes: &[u8], format: Option<ImageFormat>) -> Result<DynamicImage>
         None => ImageReader::new(Cursor::new(bytes)).with_guessed_format()?,
     };
     limits(&mut reader);
-    reader
-        .decode()
-        .map_err(|_| AppError::invalid("Invalid or unsupported image"))
+    oriented(reader).map_err(|_| AppError::invalid("Invalid or unsupported image"))
+}
+
+const MAX_DECODE_BYTES: u64 = 192 * 1024 * 1024;
+
+/// Decodes and applies the EXIF orientation, which phone cameras use instead of rotating pixels.
+pub fn oriented<R: std::io::BufRead + std::io::Seek>(
+    reader: ImageReader<R>,
+) -> image::ImageResult<DynamicImage> {
+    let mut decoder = reader.into_decoder()?;
+    if decoder.total_bytes() > MAX_DECODE_BYTES {
+        return Err(image::ImageError::Limits(
+            image::error::LimitError::from_kind(image::error::LimitErrorKind::InsufficientMemory),
+        ));
+    }
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 pub fn limits<R: std::io::BufRead + std::io::Seek>(reader: &mut ImageReader<R>) {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(16384);
     limits.max_image_height = Some(16384);
-    limits.max_alloc = Some(192 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
     reader.limits(limits);
 }
 
@@ -163,4 +181,26 @@ pub fn image_response(file: &str, bytes: Vec<u8>) -> Response {
 pub async fn serve(dir: &Path, file: &str) -> Result<Response> {
     safe_file(file)?;
     Ok(image_response(file, tokio::fs::read(dir.join(file)).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageEncoder, RgbImage, codecs::jpeg::JpegEncoder};
+
+    #[test]
+    fn decoding_applies_the_camera_orientation() {
+        // A little-endian TIFF header with one IFD entry: Orientation = 6 (rotate 90 degrees).
+        let exif = [
+            b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let mut bytes = Vec::new();
+        let mut encoder = JpegEncoder::new(&mut bytes);
+        encoder.set_exif_metadata(exif.to_vec()).unwrap();
+        encoder
+            .write_image(&RgbImage::new(4, 2), 4, 2, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let image = decode(&bytes, None).unwrap();
+        assert_eq!((image.width(), image.height()), (2, 4));
+    }
 }
