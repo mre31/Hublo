@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
+import { DiskHealthSection } from './DiskHealthSection';
 import { formatBytes, formatUptime, getWallpaperFallbackGradient } from '../../lib/format';
 
 const ALL_WIDGETS: WidgetId[] = ['cpu', 'memory', 'storage', 'network', 'clock', 'apps-status'];
@@ -580,6 +581,8 @@ const StorageManagerPanel: React.FC = () => {
   };
 
   return (
+    <>
+    <DiskHealthSection />
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06]">
       {isLoading ? (
         <div className="p-6 text-[14px] text-[var(--text-2)]">{t('common.loading')}</div>
@@ -645,6 +648,7 @@ const StorageManagerPanel: React.FC = () => {
         ))
       )}
     </div>
+    </>
   );
 };
 

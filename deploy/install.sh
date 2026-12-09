@@ -36,7 +36,7 @@ if $uninstall; then
         /etc/systemd/system/hublo.socket.d/50-hublo-install.conf \
         /etc/systemd/system/hublo-mdns.service /usr/local/bin/hublo \
         /etc/systemd/system/hublo-update.service /usr/local/bin/hublo.previous \
-        /usr/lib/hublo/hublo-mount /usr/lib/hublo/hublo-mdns \
+        /usr/lib/hublo/hublo-mount /usr/lib/hublo/hublo-smart /usr/lib/hublo/hublo-mdns \
         /etc/sudoers.d/hublo /etc/polkit-1/rules.d/50-hublo.rules \
         /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
     systemctl daemon-reload
@@ -110,12 +110,14 @@ case "$ID" in
         dnf install -y udisks2 cifs-utils nfs-utils sudo util-linux polkit avahi iproute python3-dbus
         dnf install -y nss-mdns || printf 'Optional nss-mdns package is unavailable.\n' >&2
         dnf install -y ffmpeg-free || printf 'Optional ffmpeg package is unavailable.\n' >&2
+        dnf install -y smartmontools || printf 'Optional smartmontools package is unavailable.\n' >&2
         ;;
     debian|ubuntu)
         apt-get update
         apt-get install -y udisks2 cifs-utils nfs-common sudo util-linux polkitd avahi-daemon iproute2 python3-dbus
         apt-get install -y libnss-mdns || printf 'Optional libnss-mdns package is unavailable.\n' >&2
         apt-get install -y ffmpeg || printf 'Optional ffmpeg package is unavailable.\n' >&2
+        apt-get install -y smartmontools || printf 'Optional smartmontools package is unavailable.\n' >&2
         ;;
     *)
         printf 'Unsupported distribution: %s\n' "$ID" >&2
@@ -184,6 +186,7 @@ visudo -cf "$sudoers"
 install -m 0440 -o root -g root -- "$sudoers" /etc/sudoers.d/hublo
 install -m 0755 -o root -g root -- "$binary" /usr/local/bin/hublo
 install -m 0755 -o root -g root -- "$deploy_dir/hublo-mount" /usr/lib/hublo/hublo-mount
+install -m 0755 -o root -g root -- "$deploy_dir/hublo-smart" /usr/lib/hublo/hublo-smart
 install -m 0644 -o root -g root -- "$deploy_dir/50-hublo.rules" /etc/polkit-1/rules.d/50-hublo.rules
 if [[ $(pkaction --version) == *' 0.105'* ]]; then
     install -d -m 0755 /etc/polkit-1/localauthority/50-local.d

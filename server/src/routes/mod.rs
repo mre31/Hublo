@@ -3,6 +3,7 @@ pub mod docker;
 mod docker_update;
 pub mod files;
 pub mod settings;
+pub mod smart;
 pub mod storage;
 pub mod system;
 pub mod terminal;

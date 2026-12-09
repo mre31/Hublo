@@ -5,6 +5,7 @@ import {
   AppStatus,
   AppUpdatePayload,
   BlockDevice,
+  DiskHealthReport,
   Container,
   ImageUpdates,
   ContainerStats,
@@ -415,6 +416,38 @@ class MockDatabase {
       createdAt: '2026-11-04T12:10:00Z',
     },
   ];
+
+  getDiskHealth(): DiskHealthReport {
+    const base = {
+      stale: false,
+      error: null,
+      checkedAt: new Date().toISOString(),
+      reallocatedSectors: null,
+      pendingSectors: null,
+      percentageUsed: null,
+    };
+    return {
+      available: true,
+      reason: null,
+      status: 'warning',
+      checkedAt: new Date().toISOString(),
+      disks: [
+        {
+          ...base, id: 'nvme0n1', devPath: '/dev/nvme0n1', model: 'Samsung SSD 980 PRO 1TB', size: 1000204886016,
+          kind: 'nvme', status: 'ok', findings: [], temperatureC: 41, powerOnHours: 5230, percentageUsed: 6,
+        },
+        {
+          ...base, id: 'sda', devPath: '/dev/sda', model: 'WDC WD40EFRX-68N32N0', size: 4000787030016,
+          kind: 'hdd', status: 'warning', temperatureC: 38, powerOnHours: 31820, reallocatedSectors: 8, pendingSectors: 0,
+          findings: [{ code: 'reallocated_sectors', severity: 'warning', value: 8 }],
+        },
+        {
+          ...base, id: 'sdb', devPath: '/dev/sdb', model: 'Seagate Barracuda 2TB', size: 2000398934016,
+          kind: 'hdd', status: 'ok', findings: [], temperatureC: 36, powerOnHours: 18000, reallocatedSectors: 0, pendingSectors: 0, stale: true,
+        },
+      ],
+    };
+  }
 
   blockDevices: BlockDevice[] = [
     {
