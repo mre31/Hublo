@@ -2,12 +2,17 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s [--binary PATH | --uninstall]\n' "$0"
+    printf 'Usage: %s [--binary PATH | --uninstall [--purge]]\n' "$0"
 }
 
 deploy_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 binary="$deploy_dir/../server/target/release/hublo"
 uninstall=false
+purge=false
+if [[ ${1-} == --uninstall && ${2-} == --purge ]]; then
+    purge=true
+    set -- --uninstall
+fi
 case "${1-}" in
     --help|-h) usage; exit 0 ;;
     --binary) [[ $# -eq 2 ]] || { usage >&2; exit 2; }; binary=$2 ;;
@@ -35,7 +40,45 @@ if $uninstall; then
         /etc/sudoers.d/hublo /etc/polkit-1/rules.d/50-hublo.rules \
         /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
     systemctl daemon-reload
-    printf 'Hublo service and installed files removed. Configuration and data were preserved.\n'
+
+    # Undo what the installer added besides files. Data and configuration are always kept.
+    listen_port=$(sed -n 's/^[[:space:]]*listen[[:space:]]*=[[:space:]]*"[^"]*:\([0-9]*\)".*/\1/p' /etc/hublo/config.toml 2>/dev/null | head -n1)
+    listen_port=${listen_port:-8420}
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+        mapfile -t zones < <(firewall-cmd --get-zones | tr ' ' '\n')
+        for zone in "${zones[@]}"; do
+            for scope in runtime permanent; do
+                firewall_options=(--zone="$zone")
+                [[ $scope != permanent ]] || firewall_options+=(--permanent)
+                firewall-cmd "${firewall_options[@]}" --query-port="$listen_port/tcp" >/dev/null 2>&1 &&
+                    firewall-cmd "${firewall_options[@]}" --remove-port="$listen_port/tcp" >/dev/null || true
+            done
+        done
+    fi
+    if command -v ufw >/dev/null && LC_ALL=C ufw status | grep -Fx 'Status: active' >/dev/null; then
+        ufw delete allow "$listen_port/tcp" >/dev/null 2>&1 || true
+    fi
+    if id hublo >/dev/null 2>&1; then
+        for group in docker systemd-journal; do
+            gpasswd -d hublo "$group" >/dev/null 2>&1 || true
+        done
+    fi
+    if [[ -d /mnt/hublo/net ]]; then
+        for mountpoint in /mnt/hublo/net/*; do
+            [[ -d $mountpoint ]] || continue
+            ! mountpoint -q -- "$mountpoint" || umount -- "$mountpoint" || true
+            rmdir -- "$mountpoint" 2>/dev/null || true
+        done
+        rm -f -- /mnt/hublo/net/.lock
+    fi
+    rmdir /mnt/hublo/net /mnt/hublo 2>/dev/null || true
+    if $purge; then
+        # Files owned by the account stay in place, now owned by a bare numeric ID.
+        userdel hublo 2>/dev/null || true
+        getent group hublo >/dev/null && groupdel hublo 2>/dev/null || true
+        printf 'Removed the hublo account. Configuration and data were preserved.\n'
+    fi
+    printf 'Hublo service, firewall rule and installed files removed. Configuration and data were preserved.\n'
     exit 0
 fi
 
@@ -43,6 +86,23 @@ if [[ ! -f $binary || ! -x $binary ]]; then
     printf 'Hublo binary not found at %s. Build it with cargo build --release --manifest-path server/Cargo.toml.\n' "$binary" >&2
     exit 1
 fi
+
+# Copy the binary to a root-owned staging file before looking at it, so that it cannot change
+# between the checks and the install.
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+[[ -f $binary && ! -L $binary ]] || { printf '%s must be a regular file, not a link.\n' "$binary" >&2; exit 1; }
+read -r bin_owner bin_mode < <(stat -c '%u %a' -- "$binary")
+if [[ $bin_owner != 0 && $bin_owner != "${SUDO_UID:-0}" ]] || (( (8#$bin_mode & 8#022) != 0 )); then
+    printf '%s must be owned by root or the invoking user and not be group or world writable.\n' "$binary" >&2
+    exit 1
+fi
+cp -- "$binary" "$staging/hublo"
+[[ $(head -c 4 -- "$staging/hublo" | od -An -tx1 | tr -d ' \n') == 7f454c46 ]] || {
+    printf '%s is not an executable program (ELF).\n' "$binary" >&2
+    exit 1
+}
+binary=$staging/hublo
 
 . /etc/os-release
 case "$ID" in
@@ -118,8 +178,7 @@ if [[ ! -e /etc/hublo/config.toml ]]; then
     install -m 0644 -o root -g root -- "$deploy_dir/config.toml" /etc/hublo/config.toml
 fi
 
-sudoers=$(mktemp)
-trap 'rm -f -- "$sudoers"' EXIT
+sudoers=$staging/sudoers
 install -m 0440 -o root -g root -- "$deploy_dir/hublo.sudoers" "$sudoers"
 visudo -cf "$sudoers"
 install -m 0440 -o root -g root -- "$sudoers" /etc/sudoers.d/hublo

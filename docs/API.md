@@ -287,7 +287,7 @@ listen = "0.0.0.0:8420"
 data_dir = "/var/lib/hublo"
 mdns_name = "hublo"                  # single DNS label, advertised as hublo.local
 allowed_hosts = []                   # e.g. ["hub.example.net"]
-trusted_proxies = []                 # exact peer IPs, e.g. ["127.0.0.1"]
+trusted_proxies = []                 # peer IPs or CIDR blocks, e.g. ["127.0.0.1", "10.0.0.0/8"]
 
 [[locations]]
 id = "home"
@@ -305,6 +305,6 @@ network_root = "/mnt/hublo/net"
 mount_helper = "/usr/lib/hublo/hublo-mount"
 ```
 
-A reverse proxy must preserve the public `Host` header and forward WebSocket upgrade headers. Add proxy domains to `allowed_hosts`. Enable forwarded headers by listing the connecting proxy IP in `trusted_proxies`. Hublo walks `X-Forwarded-For` from right to left past trusted addresses and uses the first untrusted address as the client. A trusted proxy must append the actual connecting address or replace the header. It must set or clear `X-Forwarded-Proto` to reflect the original scheme. The proxy's exact `https` value enables Secure cookies and requires HTTPS WebSocket origins.
+A reverse proxy must preserve the public `Host` header and forward WebSocket upgrade headers. Add proxy domains to `allowed_hosts`. Enable forwarded headers by listing the connecting proxy IP (or a CIDR block) in `trusted_proxies`. Hublo walks `X-Forwarded-For` from right to left past trusted addresses and uses the first untrusted address as the client. A trusted proxy must append the actual connecting address or replace the header. It must set or clear `X-Forwarded-Proto` to reflect the original scheme. The proxy's exact `https` value enables Secure cookies and requires HTTPS WebSocket origins.
 
 With no explicit `HUBLO_CONFIG`, `HUBLO_DEV=1` uses `./dev-data/` for `data_dir` and `./dev-data/files` as the `home` location, listens on `127.0.0.1:8420`, and serves the frontend from Vite (`web/` runs on 5173 with proxy `/api`, `/wallpapers`, `/app-icons` → 8420, WebSockets enabled). Set `HUBLO_CONFIG` together with `HUBLO_DEV=1` to use a temporary configuration for local testing.

@@ -9,7 +9,7 @@ use axum::{
 
 use crate::{AppState, error::AppError};
 
-const SPA_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self'; media-src 'self' blob:; frame-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const SPA_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self'; media-src 'self' blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 pub const RAW_CSP: &str =
     "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'";
 // Chromium's standalone media document reloads its source with crossorigin="anonymous".
@@ -50,10 +50,17 @@ pub async fn guard(State(state): State<AppState>, request: Request, next: Next) 
     }
 }
 
-pub async fn headers(request: Request, next: Next) -> Response {
+pub async fn headers(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let raw = request.uri().path() == "/api/files/raw";
+    let https = secure(&state, peer(&request), request.headers());
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
+    if https {
+        // Only a request that really arrived over HTTPS (via a trusted proxy) may say so.
+        headers
+            .entry(header::STRICT_TRANSPORT_SECURITY)
+            .or_insert(HeaderValue::from_static("max-age=31536000"));
+    }
     for (name, value) in [
         (
             header::CONTENT_SECURITY_POLICY,
@@ -84,7 +91,7 @@ fn trusted_proxy(state: &AppState, peer: Option<IpAddr>) -> bool {
             .config
             .trusted_proxies
             .iter()
-            .any(|proxy| proxy.to_canonical() == ip)
+            .any(|proxy| proxy.contains(ip))
     })
 }
 
