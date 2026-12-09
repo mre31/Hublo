@@ -60,7 +60,7 @@ export const InterfaceList: React.FC<{ interfaces: NetworkInterface[] }> = ({ in
   if (interfaces.length === 0) return <Empty text={t('usage.noInterfaces')} />;
 
   return interfaces.map((iface) => (
-    <div key={iface.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
+    <div key={iface.name} className="flex items-center justify-between gap-3 px-4 py-3">
       <div className="flex items-center gap-3 min-w-0">
         <RowIcon>
           <Network className="h-3.5 w-3.5" />
@@ -75,7 +75,7 @@ export const InterfaceList: React.FC<{ interfaces: NetworkInterface[] }> = ({ in
           )}
         </div>
       </div>
-      <div className="ml-auto text-right tabular-nums">
+      <div className="ml-auto shrink-0 text-right tabular-nums">
         <div className="flex items-center justify-end gap-3 text-[13px] text-[var(--text-2)]">
           <span className="flex items-center gap-1" title={t('widget.down')}>
             <ArrowDown className="h-3 w-3 text-emerald-400" aria-label={t('widget.down')} />
