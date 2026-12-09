@@ -76,6 +76,8 @@ type Settings = {
   fontScale: 1 | 1.125 | 1.25
   highContrast: boolean
   temperatureUnit: "c" | "f"
+  appIconSize: "small" | "medium" | "large"
+  appSpacing: "tight" | "normal" | "wide"
 }
 type WidgetId = "cpu" | "memory" | "storage" | "network" | "clock" | "apps-status"
 
@@ -198,7 +200,7 @@ The one-time setup code is required while `setupCodeRequired` is true, including
 | DELETE | `/api/wallpapers/:id` | | 204 (builtin → 403) |
 | GET | `/wallpapers/:file` | | static image (no auth, so login screen can show it) |
 
-Defaults: `language: "tr"`, first builtin wallpaper, `widgets: ["cpu","memory","storage","network"]`, `fontScale: 1`, `highContrast: false`, `temperatureUnit: "c"`.
+Defaults: `language: "tr"`, first builtin wallpaper, `widgets: ["cpu","memory","storage","network"]`, `fontScale: 1`, `highContrast: false`, `temperatureUnit: "c"`, `appIconSize: "medium"`, `appSpacing: "normal"`.
 
 ### Apps
 | Method | Path | Body | Response |

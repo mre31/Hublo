@@ -1007,6 +1007,9 @@ const UpdatesPanel: React.FC = () => {
   const [failed, setFailed] = useState(false);
 
   const latest = data?.latest;
+  // The version this page was loaded against.
+  const [startVersion, setStartVersion] = useState<string | null>(null);
+  if (data && startVersion === null) setStartVersion(data.currentVersion);
   // Also follow an update started from another tab.
   const installing = target ?? (data?.state === 'running' && latest ? latest.version : null);
 
@@ -1019,7 +1022,8 @@ const UpdatesPanel: React.FC = () => {
       try {
         const { version } = await api.health();
         if (stopped) return;
-        if (version === installing) {
+        // The installer may pick up a release newer than the one shown here.
+        if (version === installing || (startVersion && version !== startVersion)) {
           // The new binary carries a new frontend.
           window.location.reload();
           return;
@@ -1049,7 +1053,7 @@ const UpdatesPanel: React.FC = () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [installing, qc]);
+  }, [installing, startVersion, qc]);
 
   const check = async () => {
     setChecking(true);

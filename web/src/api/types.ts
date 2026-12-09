@@ -119,6 +119,8 @@ export type Settings = {
   fontScale: 1 | 1.125 | 1.25;
   highContrast: boolean;
   temperatureUnit: 'c' | 'f';
+  appIconSize: 'small' | 'medium' | 'large';
+  appSpacing: 'tight' | 'normal' | 'wide';
 };
 
 export type Wallpaper = {

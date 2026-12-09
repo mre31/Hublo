@@ -810,3 +810,35 @@ async fn trash_stays_on_the_filesystem_of_the_item() {
         0
     );
 }
+
+#[tokio::test]
+async fn app_grid_settings_default_for_old_data_and_persist() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    // Settings saved before these fields existed must still load.
+    sqlx::query(
+        "UPDATE account SET settings = json_remove(settings, '$.appIconSize', '$.appSpacing')",
+    )
+    .execute(&fixture.db().await)
+    .await
+    .unwrap();
+    let get = || {
+        authenticated(Method::GET, "/api/settings", &session)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let old = json_body(fixture.send(get()).await).await;
+    assert_eq!(old["appIconSize"], "medium");
+    assert_eq!(old["appSpacing"], "normal");
+
+    let patch = authenticated(Method::PATCH, "/api/settings", &session)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"appIconSize":"large","appSpacing":"tight"}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(fixture.send(patch).await.status(), StatusCode::OK);
+    let saved = json_body(fixture.send(get()).await).await;
+    assert_eq!(saved["appIconSize"], "large");
+    assert_eq!(saved["appSpacing"], "tight");
+}

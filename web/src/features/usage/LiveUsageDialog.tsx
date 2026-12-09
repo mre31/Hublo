@@ -10,6 +10,7 @@ import { useToast } from '../../components/ui/toastContext';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
 import { formatBytesCompact, formatRate } from '../../lib/format';
+import { barColor } from '../../lib/level';
 import { ContainerLogsDrawer } from '../apps/ContainerLogsDrawer';
 import { DiskList, InterfaceList } from './UsageDetails';
 
@@ -202,7 +203,7 @@ export const LiveUsageDialog: React.FC = () => {
                       {activeTab !== 'gpu' && (
                         <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+                            className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
                             style={{ width: `${Math.max(2, pct)}%` }}
                           />
                         </div>
@@ -300,7 +301,7 @@ const StatCard: React.FC<{
         className={`mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden ${percent == null ? 'invisible' : ''}`}
       >
         <div
-          className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+          className={`h-full rounded-full ${barColor(percent ?? 0)} transition-all duration-500`}
           style={{ width: `${Math.max(2, Math.min(100, percent ?? 0))}%` }}
         />
       </div>

@@ -6,6 +6,7 @@ import { AppIconView } from '../../components/icons/AppIconView';
 import { DialogFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
+import { categoryNames, suggestCategory } from '../../lib/appCategories';
 
 const POPULAR_SLUGS = [
   'jellyfin',
@@ -32,7 +33,7 @@ export const AppFormDialog: React.FC<{
   onClose: () => void;
   onSaved: () => void;
 }> = ({ initial, containers, onClose, onSaved }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { pushToast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -56,6 +57,8 @@ export const AppFormDialog: React.FC<{
         : iconKind === 'url'
           ? { kind: 'url', value: iconValue }
           : { kind: 'letter', value: iconValue || name.slice(0, 2) };
+
+  const suggested = suggestCategory(name, iconKind === 'dashboard' ? iconValue : '', lang);
 
   // Plain autoFocus scrolls the form while the dialog is still animating in.
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -151,9 +154,17 @@ export const AppFormDialog: React.FC<{
                 type="text"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                placeholder={t('apps.categoryPlaceholder')}
+                list="app-categories"
+                placeholder={
+                  suggested ? t('apps.categoryAuto', { name: suggested }) : t('apps.categoryPlaceholder')
+                }
                 className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
               />
+              <datalist id="app-categories">
+                {categoryNames(lang).map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
             </div>
           </div>
 

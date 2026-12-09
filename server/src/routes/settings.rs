@@ -42,6 +42,24 @@ enum TemperatureUnit {
     F,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum AppIconSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum AppSpacing {
+    Tight,
+    #[default]
+    Normal,
+    Wide,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -51,6 +69,11 @@ pub struct Settings {
     font_scale: f64,
     high_contrast: bool,
     temperature_unit: TemperatureUnit,
+    // Defaults keep settings saved by an older version readable.
+    #[serde(default)]
+    app_icon_size: AppIconSize,
+    #[serde(default)]
+    app_spacing: AppSpacing,
 }
 
 impl Settings {
@@ -70,6 +93,8 @@ impl Settings {
             font_scale: 1.0,
             high_contrast: false,
             temperature_unit: TemperatureUnit::C,
+            app_icon_size: AppIconSize::default(),
+            app_spacing: AppSpacing::default(),
         }
     }
 }
@@ -83,6 +108,8 @@ struct SettingsPatch {
     font_scale: Option<f64>,
     high_contrast: Option<bool>,
     temperature_unit: Option<TemperatureUnit>,
+    app_icon_size: Option<AppIconSize>,
+    app_spacing: Option<AppSpacing>,
 }
 
 #[derive(RustEmbed)]
@@ -200,6 +227,12 @@ async fn patch_settings(
     }
     if let Some(value) = patch.temperature_unit {
         settings.temperature_unit = value;
+    }
+    if let Some(value) = patch.app_icon_size {
+        settings.app_icon_size = value;
+    }
+    if let Some(value) = patch.app_spacing {
+        settings.app_spacing = value;
     }
     if let Some(value) = patch.wallpaper {
         let in_manifest = manifest().iter().any(|item| item.id == value);

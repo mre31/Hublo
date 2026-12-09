@@ -9,6 +9,7 @@ import {
   Edit3,
   FileText,
   Globe,
+  Grid3x3,
   HardDrive,
   Image as ImageIcon,
   Info,
@@ -231,6 +232,44 @@ export const SettingsWindow: React.FC<{
             <option value="tr" className="bg-[#14151a]">Türkçe</option>
             <option value="en" className="bg-[#14151a]">English</option>
           </select>
+        ),
+      },
+      {
+        id: 'app-grid',
+        group: 1,
+        tabs: ['all', 'account'],
+        title: t('settings.appGrid'),
+        description: t('settings.appGridDesc'),
+        icon: <Grid3x3 className="h-[19px] w-[19px]" />,
+        trailing: (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={settings.appIconSize ?? 'medium'}
+              aria-label={t('settings.appIconSize')}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => updateSettings({ appIconSize: e.target.value as Settings['appIconSize'] })}
+              className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13.5px] font-medium text-white outline-none cursor-pointer"
+            >
+              {(['small', 'medium', 'large'] as const).map((value) => (
+                <option key={value} value={value} className="bg-[#14151a]">
+                  {t(`settings.appIconSize.${value}`)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={settings.appSpacing ?? 'normal'}
+              aria-label={t('settings.appSpacing')}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => updateSettings({ appSpacing: e.target.value as Settings['appSpacing'] })}
+              className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13.5px] font-medium text-white outline-none cursor-pointer"
+            >
+              {(['tight', 'normal', 'wide'] as const).map((value) => (
+                <option key={value} value={value} className="bg-[#14151a]">
+                  {t(`settings.appSpacing.${value}`)}
+                </option>
+              ))}
+            </select>
+          </div>
         ),
       },
       {
@@ -618,13 +657,8 @@ export const SettingsWindow: React.FC<{
                               }`}
                             >
                               <div className="flex items-center gap-4 min-w-0 flex-1">
-                                <div
-                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
-                                  style={{
-                                    background:
-                                      'linear-gradient(145deg, var(--accent-strong), var(--accent-deep))',
-                                  }}
-                                >
+                                {/* The size is set here so that every row, including new ones, matches. */}
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center text-[var(--accent-strong)] [&>svg]:h-[27px] [&>svg]:w-[27px]">
                                   {row.icon}
                                 </div>
                                 <div className="min-w-0">
