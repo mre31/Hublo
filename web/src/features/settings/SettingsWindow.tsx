@@ -601,13 +601,8 @@ export const SettingsWindow: React.FC<{
                               }`}
                             >
                               <div className="flex items-center gap-4 min-w-0 flex-1">
-                                <div
-                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
-                                  style={{
-                                    background:
-                                      'linear-gradient(145deg, var(--accent-strong), var(--accent-deep))',
-                                  }}
-                                >
+                                {/* The size is set here so that every row, including new ones, matches. */}
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center text-[var(--accent-strong)] [&>svg]:h-[27px] [&>svg]:w-[27px]">
                                   {row.icon}
                                 </div>
                                 <div className="min-w-0">
