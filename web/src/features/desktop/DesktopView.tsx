@@ -394,7 +394,8 @@ export const DesktopView: React.FC<{
                 })}
               </div>
             )}
-            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-y-6 gap-x-3 sm:gap-x-5 justify-items-center">
+            {/* The negative margin puts the outer icons flush with the widget cards: (tile - 68px icon) / 2. */}
+            <div className="-mx-3 sm:-mx-[18px] grid grid-cols-[repeat(3,92px)] sm:grid-cols-[repeat(5,104px)] md:grid-cols-[repeat(6,104px)] justify-between gap-y-6">
               {shownApps.map((app) => {
                 const st = statusMap.get(app.id);
                 const dotColor =
