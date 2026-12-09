@@ -3,6 +3,7 @@ import { Upload } from 'lucide-react';
 import { api } from '../../api/client';
 import { ApiError, App, AppCreatePayload, AppIcon, Container } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
+import { Select } from '../../components/ui/Select';
 import { DialogFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
@@ -325,20 +326,19 @@ export const AppFormDialog: React.FC<{
               <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
                 {t('apps.linkedContainer')}
               </label>
-              <select
+              <Select
+                variant="field"
+                ariaLabel={t('apps.linkedContainer')}
                 value={containerId}
-                onChange={(e) => setContainerId(e.target.value)}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
-              >
-                <option value="" className="bg-[#14151a]">
-                  {t('apps.noContainer')}
-                </option>
-                {containers.map((c) => (
-                  <option key={c.id} value={c.name} className="bg-[#14151a]">
-                    {c.name} ({c.state})
-                  </option>
-                ))}
-              </select>
+                onChange={setContainerId}
+                options={[
+                  { value: '', label: t('apps.noContainer') },
+                  ...containers.map((c) => ({
+                    value: c.name,
+                    label: `${c.name} (${c.state})`,
+                  })),
+                ]}
+              />
             </div>
           </div>
 
