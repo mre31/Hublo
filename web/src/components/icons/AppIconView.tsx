@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppIcon } from '../../api/types';
-import { appTileUrl, dashboardIconUrl } from '../../lib/format';
+import { dashboardIconUrl } from '../../lib/format';
+import { iconTileBackground } from '../../lib/iconTiles';
 
 const PALETTES = [
   ['#3b82f6', '#1d4ed8'],
@@ -28,13 +29,11 @@ export const AppIconView: React.FC<{
   size?: number;
   className?: string;
 }> = ({ icon, name, size = 64, className = '' }) => {
-  // A known app tries the full tile first, then the bare logo as SVG and PNG.
-  const first = icon.kind === 'dashboard' ? 'tile' : 'primary';
-  const [stage, setStage] = useState<'tile' | 'primary' | 'png' | 'fallback'>(first);
+  const [stage, setStage] = useState<'primary' | 'png' | 'fallback'>('primary');
 
   useEffect(() => {
-    setStage(first);
-  }, [first, icon.kind, icon.value]);
+    setStage('primary');
+  }, [icon.kind, icon.value]);
 
   const radius = Math.max(6, Math.round(size * 0.23));
   const [c1, c2] = paletteForName(name);
@@ -50,23 +49,25 @@ export const AppIconView: React.FC<{
 
   let src: string | null = null;
   if (icon.kind === 'dashboard' && icon.value.trim()) {
-    if (stage === 'tile') src = appTileUrl(icon.value);
-    else if (stage === 'primary') src = dashboardIconUrl(icon.value, 'svg');
+    if (stage === 'primary') src = dashboardIconUrl(icon.value, 'svg');
     else if (stage === 'png') src = dashboardIconUrl(icon.value, 'png');
   } else if ((icon.kind === 'url' || icon.kind === 'upload') && icon.value.trim()) {
     if (stage === 'primary') src = icon.value;
   }
 
-  // Gallery tiles and the user's own images fill the whole square.
-  const fullBleed = stage === 'tile' || icon.kind !== 'dashboard';
+  // The user's own images fill the whole square; bare logos sit on our background.
+  const fullBleed = icon.kind !== 'dashboard';
 
   if (src && stage !== 'fallback') {
     return (
       <div
-        style={{ width: size, height: size, borderRadius: radius }}
-        className={`relative flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
-          stage === 'tile' ? '' : 'bg-[#16181d]'
-        } ${className}`}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          background: fullBleed ? '#16181d' : iconTileBackground(icon.value),
+        }}
+        className={`relative flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
       >
         <img
           src={src}
@@ -75,9 +76,7 @@ export const AppIconView: React.FC<{
           draggable={false}
           className={`select-none ${fullBleed ? 'h-full w-full object-cover' : 'h-[68%] w-[68%] object-contain'}`}
           onError={() => {
-            if (stage === 'tile') {
-              setStage('primary');
-            } else if (icon.kind === 'dashboard' && stage === 'primary') {
+            if (icon.kind === 'dashboard' && stage === 'primary') {
               setStage('png');
             } else {
               setStage('fallback');

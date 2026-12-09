@@ -133,15 +133,6 @@ export function getWallpaperFallbackGradient(id: string): string {
   }
 }
 
-// Slugs that the gallery files under another name.
-const APP_TILE_ALIASES: Record<string, string> = { seerr: 'jellyseerr' };
-
-/** Full-bleed artwork with its own background, from the public Umbrel app gallery. */
-export function appTileUrl(slug: string): string {
-  const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
-  return `https://getumbrel.github.io/umbrel-apps-gallery/${APP_TILE_ALIASES[clean] ?? clean}/icon.svg`;
-}
-
 export function dashboardIconUrl(slug: string, ext: 'svg' | 'png' = 'svg'): string {
   const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
   return `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/${ext}/${clean}.${ext}`;
