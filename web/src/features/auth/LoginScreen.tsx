@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { m } from 'framer-motion';
 import { Lock, User as UserIcon } from 'lucide-react';
 import { api, demoInfo } from '../../api/client';
@@ -16,6 +16,16 @@ export const LoginScreen: React.FC<{
   const [password, setPassword] = useState(() => demoInfo()?.password ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // The public demo has no real account, so nobody should be asked for a password.
+  const autoLoginTried = useRef(false);
+  useEffect(() => {
+    const demo = demoInfo();
+    if (!demo || autoLoginTried.current) return;
+    autoLoginTried.current = true;
+    api.login(demo.username, demo.password).then(onSuccess).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
