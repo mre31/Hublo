@@ -75,16 +75,17 @@ pub fn routes() -> Router<AppState> {
         .route("/docker/containers/{id}/logs", get(logs))
 }
 
-fn socket() -> std::result::Result<Docker, Error> {
-    Docker::connect_with_unix("/var/run/docker.sock", 15, API_DEFAULT_VERSION)
+const SOCKET: &str = "/var/run/docker.sock";
+
+/// Every client must negotiate: older daemons reject bollard's default API version.
+async fn negotiated(path: &str) -> std::result::Result<Docker, Error> {
+    Docker::connect_with_unix(path, 15, API_DEFAULT_VERSION)?
+        .negotiate_version()
+        .await
 }
 
 async fn connect() -> Result<Docker> {
-    socket()
-        .map_err(docker_error)?
-        .negotiate_version()
-        .await
-        .map_err(docker_error)
+    negotiated(SOCKET).await.map_err(docker_error)
 }
 
 fn docker_error(error: Error) -> AppError {
@@ -112,7 +113,7 @@ fn docker_error(error: Error) -> AppError {
 }
 
 async fn status() -> Json<serde_json::Value> {
-    let version = async { socket()?.version().await }.await;
+    let version = async { negotiated(SOCKET).await?.version().await }.await;
     Json(match version {
         Ok(version) => {
             serde_json::json!({"available": true, "version": version.version, "error": null})
@@ -376,5 +377,48 @@ async fn stream_logs(socket: &mut WebSocket, docker: Docker, id: String, tail: S
                 if matches!(message, None | Some(Err(_)) | Some(Ok(Message::Close(_)))) { return; }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::UnixListener,
+    };
+
+    /// Behaves like Docker 26: API versions above 1.45 are rejected.
+    async fn old_daemon(listener: UnixListener) {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            let read = stream.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..read]);
+            let path = request.split_whitespace().nth(1).unwrap_or_default();
+            let (status, body) = if path == "/version" || path.starts_with("/v1.45/") {
+                ("200 OK", r#"{"Version":"26.1.5","ApiVersion":"1.45"}"#)
+            } else {
+                (
+                    "400 Bad Request",
+                    r#"{"message":"client version is too new"}"#,
+                )
+            };
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn negotiates_down_for_older_daemons() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("docker.sock");
+        tokio::spawn(old_daemon(UnixListener::bind(&path).unwrap()));
+
+        let docker = negotiated(path.to_str().unwrap()).await.unwrap();
+        assert_eq!(docker.version().await.unwrap().version.unwrap(), "26.1.5");
     }
 }
