@@ -187,6 +187,8 @@ The one-time setup code is required while `setupCodeRequired` is true, including
 | POST | `/api/system/restart` | | 202 |
 | POST | `/api/system/shutdown` | | 202 |
 | GET | `/api/system/logs?lines=200` | | `{ lines: string[] }` (journal of hublo.service) |
+| GET | `/api/system/update?force=false` | | `{ currentVersion, latest: { version, url, notes, publishedAt } \| null, available, installable, state: "idle" \| "running" \| "failed" }`; the GitHub lookup is cached for 1 h (30 s with `force`); 502 `update_check_failed` |
+| POST | `/api/system/update` | | 202, starts `hublo-update.service`; 409 when up to date, 501 when the host cannot update itself |
 
 ### Settings & wallpapers
 | Method | Path | Body | Response |

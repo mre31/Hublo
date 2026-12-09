@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { ApiError, NetworkShare, Settings, SystemInfo, User, Wallpaper, WidgetId } from '../../api/types';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
 import { formatBytes, formatUptime, getWallpaperFallbackGradient } from '../../lib/format';
@@ -43,6 +44,7 @@ export const SettingsSubPanel: React.FC<{
     docker: t('settings.docker'),
     'system-info': t('settings.systemInfo'),
     logs: t('settings.logs'),
+    updates: t('settings.updates'),
   };
 
   return (
@@ -81,6 +83,7 @@ export const SettingsSubPanel: React.FC<{
       {section === 'docker' && <DockerPanel />}
       {section === 'system-info' && <SystemInfoPanel info={systemInfo} />}
       {section === 'logs' && <SystemLogsPanel />}
+      {section === 'updates' && <UpdatesPanel />}
     </div>
   );
 };
@@ -986,6 +989,165 @@ const SystemLogsPanel: React.FC = () => {
       >
         {(data?.lines ?? []).join('\n') || t('common.loading')}
       </pre>
+    </div>
+  );
+};
+
+const UPDATE_TIMEOUT_MS = 5 * 60 * 1000;
+
+const UpdatesPanel: React.FC = () => {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { pushToast } = useToast();
+  const { data, isError, isFetching } = useQuery({ queryKey: ['update'], queryFn: () => api.updateInfo(), retry: false });
+  const [checking, setChecking] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const latest = data?.latest;
+  // Also follow an update started from another tab.
+  const installing = target ?? (data?.state === 'running' && latest ? latest.version : null);
+
+  useEffect(() => {
+    if (!installing) return;
+    const started = Date.now();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const { version } = await api.health();
+        if (stopped) return;
+        if (version === installing) {
+          // The new binary carries a new frontend.
+          window.location.reload();
+          return;
+        }
+        const info = await api.updateInfo();
+        if (stopped) return;
+        // Just after the request, systemd may still report an earlier failure.
+        if (info.state === 'failed' && Date.now() - started > 5000) {
+          qc.setQueryData(['update'], info);
+          setTarget(null);
+          setFailed(true);
+          return;
+        }
+      } catch {
+        // The server is restarting.
+      }
+      if (stopped) return;
+      if (Date.now() - started > UPDATE_TIMEOUT_MS) {
+        setTarget(null);
+        setFailed(true);
+        return;
+      }
+      timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [installing, qc]);
+
+  const check = async () => {
+    setChecking(true);
+    setFailed(false);
+    try {
+      qc.setQueryData(['update'], await api.updateInfo(true));
+    } catch {
+      pushToast({ kind: 'error', title: t('settings.checkFailed') });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const install = async () => {
+    if (!latest) return;
+    setStarting(true);
+    setFailed(false);
+    try {
+      await api.installUpdate();
+      setTarget(latest.version);
+    } catch {
+      setFailed(true);
+    } finally {
+      setStarting(false);
+      setConfirm(false);
+    }
+  };
+
+  let status = t('common.loading');
+  if (isError && !data) status = t('settings.checkFailed');
+  else if (installing) status = t('settings.updating');
+  else if (data && !latest) status = t('settings.noReleases');
+  else if (data?.available && latest) status = t('settings.updateAvailable', { version: latest.version });
+  else if (data) status = t('settings.upToDate');
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[14px]">
+        {[
+          [t('settings.running'), data ? `Hublo ${data.currentVersion}` : '—'],
+          [t('settings.latestVersion'), latest ? `Hublo ${latest.version}` : '—'],
+        ].map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-4 px-5 py-3.5">
+            <span className="text-[var(--text-2)]">{label}</span>
+            <span className="text-white font-medium tabular-nums">{value}</span>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <span role="status" className="text-white/95">{status}</span>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={check}
+              disabled={checking || Boolean(installing)}
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13.5px] font-medium text-white cursor-pointer disabled:opacity-50 disabled:cursor-default"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${checking || isFetching || installing ? 'animate-spin' : ''}`} />
+              {t('settings.checkNow')}
+            </button>
+            {data?.available && data.installable && !installing && (
+              <button
+                type="button"
+                onClick={() => setConfirm(true)}
+                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13.5px] font-medium text-white cursor-pointer"
+              >
+                {t('settings.installUpdate')}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {failed && <p role="alert" className="px-1 text-[13.5px] text-[var(--danger)]">{t('settings.updateFailed')}</p>}
+      {data?.available && !data.installable && (
+        <p className="px-1 text-[13.5px] text-[var(--text-2)]">{t('settings.updateUnavailable')}</p>
+      )}
+
+      {data?.available && latest && (
+        <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5">
+          <a href={latest.url} target="_blank" rel="noreferrer" className="text-[14px] font-medium text-white underline">
+            {t('settings.releaseNotes')}
+          </a>
+          {latest.notes && (
+            <div className="mt-2 max-h-[30dvh] overflow-auto whitespace-pre-wrap break-words text-[13px] text-[var(--text-2)]">
+              {latest.notes}
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirm}
+        title={t('settings.updateConfirmTitle')}
+        description={t('settings.updateConfirmDesc', { version: latest?.version ?? '' })}
+        loading={starting}
+        onCancel={() => setConfirm(false)}
+        onConfirm={install}
+      />
     </div>
   );
 };

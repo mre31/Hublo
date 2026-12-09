@@ -93,6 +93,23 @@ export async function mockRequest<T>(
     return { ...mockDb.user } as T;
   }
 
+  // Updates: pretends a newer release exists and "installs" it by bumping the version.
+  if (pathname === '/system/update') {
+    const next = '0.3.0';
+    if (method === 'POST') {
+      setTimeout(() => { mockDb.systemInfo.hubloVersion = next; }, 4000);
+      return undefined as T;
+    }
+    const current = mockDb.systemInfo.hubloVersion;
+    return {
+      currentVersion: current,
+      latest: { version: next, url: 'https://github.com/mre31/Hublo/releases', notes: '- Demo release notes', publishedAt: null },
+      available: current !== next,
+      installable: true,
+      state: 'idle',
+    } as T;
+  }
+
   // System
   if (method === 'GET' && pathname === '/system/info') {
     return { ...mockDb.systemInfo } as T;

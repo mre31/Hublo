@@ -1,0 +1,16 @@
+# Started on demand by Hublo (see hublo.sudoers). Runs as root to replace the binary.
+[Unit]
+Description=Hublo self-update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HUBLO_CONFIG=/etc/hublo/config.toml
+ExecStart=/usr/local/bin/hublo --self-update
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/usr/local/bin

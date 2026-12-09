@@ -5,3 +5,4 @@ pub mod settings;
 pub mod storage;
 pub mod system;
 pub mod terminal;
+pub mod update;

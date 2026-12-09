@@ -100,7 +100,7 @@ class MockDatabase {
     hostname: 'hublo-home',
     os: 'Fedora Linux 44',
     kernel: '6.14.2-200.fc44.x86_64',
-    hubloVersion: '0.1.0',
+    hubloVersion: '0.2.0',
     cpuModel: 'AMD Ryzen 7 7840HS',
     cpuThreads: 16,
     memoryTotal: 32 * 1024 ** 3,
