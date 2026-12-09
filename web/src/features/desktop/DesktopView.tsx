@@ -368,8 +368,8 @@ export const DesktopView: React.FC<{
   return (
     <main
       aria-hidden={hasActiveWindow}
-      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-[transform,opacity] duration-300 ${
-        hasActiveWindow ? 'scale-[0.97] opacity-0 pointer-events-none select-none' : 'opacity-100'
+      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-all duration-300 ${
+        hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
     >
       <HomeHeader user={user} statuses={appStatuses} paused={hasActiveWindow} />
