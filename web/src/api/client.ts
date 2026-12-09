@@ -19,6 +19,7 @@ import {
   SetupPayload,
   SystemInfo,
   TrashItem,
+  UpdateInfo,
   Usage,
   User,
   Wallpaper,
@@ -439,6 +440,9 @@ export const api = {
   restartSystem: () => request<void>('POST', '/system/restart'),
   shutdownSystem: () => request<void>('POST', '/system/shutdown'),
   systemLogs: (lines = 200) => request<{ lines: string[] }>('GET', `/system/logs?lines=${lines}`),
+
+  updateInfo: (force = false) => request<UpdateInfo>('GET', `/system/update${force ? '?force=true' : ''}`),
+  installUpdate: () => request<void>('POST', '/system/update'),
 
   // Settings & wallpapers
   settings: () => request<Settings>('GET', '/settings'),

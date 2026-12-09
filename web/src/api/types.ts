@@ -104,6 +104,14 @@ export type WidgetId =
   | 'clock'
   | 'apps-status';
 
+export type UpdateInfo = {
+  currentVersion: string;
+  latest: { version: string; url: string; notes: string; publishedAt: string | null } | null;
+  available: boolean;
+  installable: boolean;
+  state: 'idle' | 'running' | 'failed';
+};
+
 export type Settings = {
   language: 'tr' | 'en';
   wallpaper: string;
