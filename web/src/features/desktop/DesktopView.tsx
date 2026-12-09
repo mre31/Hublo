@@ -310,6 +310,13 @@ export const DesktopView: React.FC<{
   }, [appStatuses]);
 
   const groups = useMemo(() => groupApps(apps, lang), [apps, lang]);
+  const [category, setCategory] = useState<string | null>(null);
+  // A category that no longer exists falls back to the full list.
+  const activeGroup = groups.find((g) => g.key === category);
+  const shownApps = activeGroup ? apps.filter((app) => activeGroup.apps.includes(app)) : apps;
+  const pills = groups.some((g) => g.label && g.key !== 'other')
+    ? [{ key: null, label: t('common.all') }, ...groups.map((g) => ({ key: g.key, label: g.label }))]
+    : [];
 
   const activeWidgets = settings.widgets.slice(0, 4);
 
@@ -366,66 +373,77 @@ export const DesktopView: React.FC<{
             </button>
           </div>
         ) : (
-          <div className="space-y-7">
-            {groups.map((group) => (
-              <div key={group.key}>
-                {group.label && (
-                  <h2 className="mb-3 border-b border-white/10 px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wider text-white/65 desktop-text-shadow">
-                    {group.label}
-                  </h2>
-                )}
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-y-6 gap-x-3 sm:gap-x-5 justify-items-center">
-                {group.apps.map((app) => {
-                  const st = statusMap.get(app.id);
-                  const dotColor =
-                    !app.healthCheck || !st || st.status === 'unknown'
-                      ? 'bg-white/35'
-                      : st.status === 'up'
-                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-                        : 'bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]';
-                  const statusTitle =
-                    !app.healthCheck || !st || st.status === 'unknown'
-                      ? t('desktop.statusUnknown')
-                      : st.status === 'up'
-                        ? `${t('desktop.statusUp')}${st.latencyMs != null ? ` · ${st.latencyMs}ms` : ''}`
-                        : t('desktop.statusDown');
-
+          <>
+            {pills.length > 0 && (
+              <div className="mb-6 flex flex-wrap justify-center gap-2">
+                {pills.map((pill) => {
+                  const active = (activeGroup?.key ?? null) === pill.key;
                   return (
-                    <motion.a
-                      key={app.id}
-                      href={app.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      whileHover={{ scale: 1.05, y: -2 }}
-                      whileTap={{ scale: 0.96 }}
-                      transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-                      title={app.description ? `${app.name} — ${app.description}` : app.name}
-                      className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
+                    <button
+                      key={pill.key ?? 'all'}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCategory(pill.key)}
+                      className={`rounded-full px-4 py-1.5 text-[13px] font-medium cursor-pointer transition-colors ${
+                        active ? 'bg-[var(--accent)] text-white' : 'hublo-glass-card text-white/70 hover:text-white'
+                      }`}
                     >
-                      <div className="relative">
-                        <AppIconView
-                          icon={app.icon}
-                          name={app.name}
-                          size={68}
-                          className="transition-shadow duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
-                        />
-                        {app.healthCheck && (
-                          <span
-                            title={statusTitle}
-                            className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] ${dotColor}`}
-                          />
-                        )}
-                      </div>
-                      <span className="mt-2.5 text-[13px] font-medium text-white/95 text-center leading-tight line-clamp-2 desktop-text-shadow">
-                        {app.name}
-                      </span>
-                    </motion.a>
+                      {pill.label}
+                    </button>
                   );
                 })}
-                </div>
               </div>
-            ))}
-          </div>
+            )}
+            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-y-6 gap-x-3 sm:gap-x-5 justify-items-center">
+              {shownApps.map((app) => {
+                const st = statusMap.get(app.id);
+                const dotColor =
+                  !app.healthCheck || !st || st.status === 'unknown'
+                    ? 'bg-white/35'
+                    : st.status === 'up'
+                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
+                      : 'bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]';
+                const statusTitle =
+                  !app.healthCheck || !st || st.status === 'unknown'
+                    ? t('desktop.statusUnknown')
+                    : st.status === 'up'
+                      ? `${t('desktop.statusUp')}${st.latencyMs != null ? ` · ${st.latencyMs}ms` : ''}`
+                      : t('desktop.statusDown');
+
+                return (
+                  <motion.a
+                    key={app.id}
+                    href={app.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    whileHover={{ scale: 1.05, y: -2 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                    title={app.description ? `${app.name} — ${app.description}` : app.name}
+                    className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
+                  >
+                    <div className="relative">
+                      <AppIconView
+                        icon={app.icon}
+                        name={app.name}
+                        size={68}
+                        className="transition-shadow duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
+                      />
+                      {app.healthCheck && (
+                        <span
+                          title={statusTitle}
+                          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] ${dotColor}`}
+                        />
+                      )}
+                    </div>
+                    <span className="mt-2.5 text-[13px] font-medium text-white/95 text-center leading-tight line-clamp-2 desktop-text-shadow">
+                      {app.name}
+                    </span>
+                  </motion.a>
+                );
+              })}
+            </div>
+          </>
         )}
       </motion.section>
     </main>

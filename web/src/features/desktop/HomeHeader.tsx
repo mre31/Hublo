@@ -42,31 +42,42 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ us
   const sentence = summary.join(', ');
 
   return (
-    <motion.header
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="flex flex-col items-center text-center"
-    >
-      <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
-        {t(greetingKey(now), { name: user.displayName })}
-      </h1>
-      <p className="mt-1 text-[14px] text-white/75 tabular-nums desktop-text-shadow">
-        {date} · {time}
-      </p>
-      {/* Keeps its height while loading so the widgets do not jump. */}
-      <p className="mt-0.5 min-h-5 text-[13px] text-white/60 desktop-text-shadow">
-        {sentence && `${sentence.charAt(0).toLocaleUpperCase(locale)}${sentence.slice(1)}.`}
-      </p>
-      <button
-        type="button"
-        onClick={openCommandPalette}
-        className="hublo-glass-card mt-3 flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] text-white/65 hover:text-white cursor-pointer"
+    <>
+      {/* Top-left corner on wide screens; above the greeting where it would collide with it. */}
+      <motion.div
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="flex w-full flex-col items-start text-left xl:absolute xl:left-6 xl:top-5 xl:w-[300px]"
       >
-        <Search className="h-3.5 w-3.5" />
-        {t('palette.hint')}
-        <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
-      </button>
-    </motion.header>
+        <p className="text-[14px] text-white/80 tabular-nums desktop-text-shadow">
+          {date} · {time}
+        </p>
+        {/* Keeps its height while loading so that nothing below jumps. */}
+        <p className="mt-0.5 min-h-5 text-[13px] text-white/65 desktop-text-shadow">
+          {sentence && `${sentence.charAt(0).toLocaleUpperCase(locale)}${sentence.slice(1)}.`}
+        </p>
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          className="hublo-glass-card mt-2.5 flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] text-white/65 hover:text-white cursor-pointer"
+        >
+          <Search className="h-3.5 w-3.5" />
+          {t('palette.hint')}
+          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
+        </button>
+      </motion.div>
+
+      <motion.header
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="mt-6 xl:mt-0 flex flex-col items-center text-center"
+      >
+        <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
+          {t(greetingKey(now), { name: user.displayName })}
+        </h1>
+      </motion.header>
+    </>
   );
 };
