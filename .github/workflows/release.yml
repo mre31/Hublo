@@ -1,0 +1,55 @@
+# Push a tag such as v0.2.0 (matching server/Cargo.toml) to publish a release.
+# Installed servers update from the latest release, see server/src/services/update.rs.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest hosted images, so the binary runs on older glibc versions.
+          - runner: ubuntu-22.04
+            asset: hublo-x86_64-linux
+          - runner: ubuntu-22.04-arm
+            asset: hublo-aarch64-linux
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: npm --prefix web ci && npm --prefix web run build
+      - run: cargo test --locked --manifest-path server/Cargo.toml
+      - run: cargo build --locked --release --manifest-path server/Cargo.toml
+      - name: Check the tag matches the version
+        run: test "v$(server/target/release/hublo --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
+      - run: cp server/target/release/hublo ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: sha256sum hublo-* > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" hublo-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

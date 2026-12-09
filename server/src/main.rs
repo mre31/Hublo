@@ -14,8 +14,17 @@ use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let argument = std::env::args_os().nth(1);
+    let argument = argument.as_deref().and_then(|argument| argument.to_str());
+    if argument == Some("--version") {
+        println!("hublo {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let config = Config::load()?;
-    if std::env::args_os().nth(1).as_deref() == Some("--print-install-config".as_ref()) {
+    if argument == Some("--self-update") {
+        return hublo::self_update(config.listen).await;
+    }
+    if argument == Some("--print-install-config") {
         config.validate_mdns_name()?;
         let data_dir = config
             .data_dir

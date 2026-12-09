@@ -23,7 +23,8 @@ use axum::{
 use chrono::{SecondsFormat, Utc};
 use config::Config;
 use error::AppError;
-use routes::{apps, docker, files, settings, storage, system, terminal};
+use routes::{apps, docker, files, settings, storage, system, terminal, update};
+pub use services::update::self_update;
 use services::usage::{Sampler, Usage};
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex as AsyncMutex, RwLock, Semaphore, watch};
@@ -60,6 +61,7 @@ struct Inner {
     http: reqwest::Client,
     app_status: RwLock<HashMap<String, apps::AppStatus>>,
     ffmpeg: Option<std::path::PathBuf>,
+    update: update::Cache,
 }
 
 impl AppState {
@@ -116,6 +118,7 @@ impl AppState {
                 .danger_accept_invalid_certs(true)
                 .build()?,
             app_status: RwLock::default(),
+            update: update::Cache::default(),
         })))
     }
 
@@ -154,6 +157,7 @@ pub fn router(state: AppState) -> Router {
         .merge(storage::routes())
         .merge(docker::routes())
         .merge(terminal::routes())
+        .merge(update::routes())
         .fallback(|| async { api_missing() })
         .method_not_allowed_fallback(method_missing)
         .layer(middleware::from_fn_with_state(state.clone(), auth::guard));

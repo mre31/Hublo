@@ -30,6 +30,7 @@ if $uninstall; then
     rm -f -- /etc/systemd/system/hublo.service /etc/systemd/system/hublo.socket \
         /etc/systemd/system/hublo.socket.d/50-hublo-install.conf \
         /etc/systemd/system/hublo-mdns.service /usr/local/bin/hublo \
+        /etc/systemd/system/hublo-update.service /usr/local/bin/hublo.previous \
         /usr/lib/hublo/hublo-mount /usr/lib/hublo/hublo-mdns \
         /etc/sudoers.d/hublo /etc/polkit-1/rules.d/50-hublo.rules \
         /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
@@ -130,6 +131,7 @@ if [[ $(pkaction --version) == *' 0.105'* ]]; then
     install -m 0644 -o root -g root -- "$deploy_dir/50-hublo.pkla" /etc/polkit-1/localauthority/50-local.d/50-hublo.pkla
 fi
 install -m 0644 -o root -g root -- "$deploy_dir/hublo.service" /etc/systemd/system/hublo.service
+install -m 0644 -o root -g root -- "$deploy_dir/hublo-update.service" /etc/systemd/system/hublo-update.service
 
 install -m 0644 -o root -g root -- "$deploy_dir/hublo-mdns.service" /etc/systemd/system/hublo-mdns.service
 install -m 0755 -o root -g root -- "$deploy_dir/hublo-mdns" /usr/lib/hublo/hublo-mdns

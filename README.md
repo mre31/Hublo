@@ -36,7 +36,11 @@ sudo ./deploy/install.sh
 
 The installer adds the system packages it needs, creates a `hublo` user, opens the firewall ports and starts the service. Open `http://hublo.local` (or the IP address it prints) and enter the one-time setup code to create your account.
 
-To update, pull, rebuild and run the installer again. To remove Hublo, run `sudo ./deploy/install.sh --uninstall`; your configuration and data are kept.
+**Updates**: Settings → Updates checks GitHub for a newer release and installs it with one click. The server itself stays unprivileged; it can only start `hublo-update.service`, which runs as root, downloads the binary from this repository's latest release, verifies its SHA-256 digest, replaces `/usr/local/bin/hublo` and restarts Hublo (the old binary is restored if the new one does not start). The update replaces the binary only. When release notes mention changes under `deploy/`, or if you installed Hublo before 0.2.0, pull and run the installer again. You can also install a downloaded release binary with `sudo ./deploy/install.sh --binary PATH`.
+
+**Releasing**: set the version in `server/Cargo.toml`, merge, then push a matching `vX.Y.Z` tag. GitHub Actions builds x86_64 and aarch64 binaries and publishes the release.
+
+To remove Hublo, run `sudo ./deploy/install.sh --uninstall`; your configuration and data are kept.
 
 Configuration lives in `/etc/hublo/config.toml`. See [docs/BACKEND.md](docs/BACKEND.md) for details.
 

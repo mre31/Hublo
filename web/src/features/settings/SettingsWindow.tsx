@@ -5,6 +5,7 @@ import {
   Accessibility,
   Box,
   ChevronRight,
+  Download,
   Edit3,
   FileText,
   Globe,
@@ -67,6 +68,8 @@ export const SettingsWindow: React.FC<{
   const wpUploadRef = useRef<HTMLInputElement>(null);
 
   const { data: systemInfo } = useQuery({ queryKey: ['system-info'], queryFn: api.systemInfo });
+  const { data: update } = useQuery({ queryKey: ['update'], queryFn: () => api.updateInfo(), retry: false });
+  const newVersion = update?.available ? update.latest?.version : undefined;
 
   const activeWallpaper = useMemo(
     () => wallpapers.find((w) => w.id === settings.wallpaper) ?? wallpapers[0],
@@ -285,6 +288,20 @@ export const SettingsWindow: React.FC<{
         route: '/settings/system-info',
       },
       {
+        id: 'updates',
+        group: 3,
+        tabs: ['all', 'system'],
+        title: t('settings.updates'),
+        description: t('settings.updatesDesc'),
+        icon: <Download className="h-[19px] w-[19px]" />,
+        route: '/settings/updates',
+        trailing: newVersion ? (
+          <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[12.5px] font-medium text-white">
+            {t('settings.updateAvailable', { version: newVersion })}
+          </span>
+        ) : undefined,
+      },
+      {
         id: 'logs',
         group: 3,
         tabs: ['all', 'troubleshoot'],
@@ -295,7 +312,7 @@ export const SettingsWindow: React.FC<{
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, wallpapers, settings.wallpaper, settings.language],
+    [t, wallpapers, settings.wallpaper, settings.language, newVersion],
   );
 
   const filteredRows = useMemo(() => {
@@ -453,7 +470,7 @@ export const SettingsWindow: React.FC<{
 
             {/* Device Info Rows */}
             <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[14px]">
-              <InfoRow label={t('settings.running')} value={`Hublo ${systemInfo?.hubloVersion ?? '0.1.0'}`} />
+              <InfoRow label={t('settings.running')} value={`Hublo ${systemInfo?.hubloVersion ?? ''}`} />
               <InfoRow label={t('settings.device')} value={systemInfo?.hostname ?? 'hublo'} />
               <InfoRow label={t('settings.localIp')} value={systemInfo?.localIps[0] ?? '—'} />
               <InfoRow
