@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, HardDrive, Network } from 'lucide-react';
 import { DiskUsage, NetworkInterface } from '../../api/types';
 import { useI18n } from '../../i18n';
 import { formatBytesCompact, formatRate } from '../../lib/format';
+import { barColor } from '../../lib/level';
 
 const Empty: React.FC<{ text: string }> = ({ text }) => (
   <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">{text}</div>
@@ -36,7 +37,7 @@ export const DiskList: React.FC<{ disks: DiskUsage[] }> = ({ disks }) => {
         <div className="flex items-center gap-3 shrink-0">
           <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+              className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
               style={{ width: `${Math.max(2, pct)}%` }}
             />
           </div>

@@ -11,6 +11,7 @@ import { WallpaperBackdrop } from './components/ui/WallpaperBackdrop';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { OnboardingScreen } from './features/auth/OnboardingScreen';
 import { AppsWindow } from './features/apps/AppsWindow';
+import { CommandPalette } from './features/desktop/CommandPalette';
 import { DesktopView } from './features/desktop/DesktopView';
 import { FilesWindow } from './features/files/FilesWindow';
 import { SettingsWindow } from './features/settings/SettingsWindow';
@@ -230,6 +231,8 @@ export const App: React.FC = () => {
               </AnimatePresence>
 
               {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
+
+              <CommandPalette />
 
               {/* Floating Bottom Dock */}
               <Dock />

@@ -16,9 +16,16 @@ import {
 import { api } from '../../api/client';
 import { AppStatus, Settings, Usage, User, WidgetId } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
-import { useLiveUsage } from '../../hooks/useUsageStream';
+import { Sparkline } from '../../components/ui/Sparkline';
+import { useLiveUsage, useUsageHistory } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
-import { formatBytesCompact, formatRate, formatTemp, greetingKey } from '../../lib/format';
+import { groupApps } from '../../lib/appCategories';
+import { formatBytesCompact, formatRate, formatTemp } from '../../lib/format';
+import { barColor, tempColor } from '../../lib/level';
+import { HomeHeader } from './HomeHeader';
+
+const NET_DOWN = '#199e70';
+const NET_UP = '#3987e5';
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -39,6 +46,7 @@ const WidgetCard: React.FC<{
 }> = ({ widgetId, usage, settings, statuses, onOpenUsage, onOpenApps }) => {
   const { t, lang } = useI18n();
   const now = useClock();
+  const history = useUsageHistory();
 
   if (widgetId === 'cpu') {
     const pct = usage ? Math.round(usage.cpu.percent) : 0;
@@ -56,18 +64,27 @@ const WidgetCard: React.FC<{
             <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
             {t('widget.cpu')}
           </span>
-          <span className="tabular-nums text-white/50">{temp}</span>
+          <span className={`tabular-nums ${tempColor(usage?.cpu.temperatureC, 'text-white/50')}`}>{temp}</span>
         </div>
         <div className="mt-2">
-          <div className="text-[28px] leading-none font-semibold tracking-tight text-white tabular-nums">
-            {pct}%
+          <div className="flex items-end justify-between gap-3">
+            <div className="text-[28px] leading-none font-semibold tracking-tight text-white tabular-nums">
+              {pct}%
+            </div>
+            <Sparkline
+              samples={history}
+              series={[{ value: (s) => s.cpu, color: 'var(--accent)' }]}
+              max={100}
+              title={t('widget.history')}
+              className="h-7 min-w-0 flex-1 max-w-[96px]"
+            />
           </div>
           <div className="mt-1.5 text-[12px] text-white/45">
             {t('widget.threads', { count: usage?.cpu.threads ?? 0 })}
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+              className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
               style={{ width: `${Math.min(100, pct)}%` }}
             />
           </div>
@@ -105,7 +122,7 @@ const WidgetCard: React.FC<{
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+              className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -143,7 +160,7 @@ const WidgetCard: React.FC<{
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+              className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -172,7 +189,7 @@ const WidgetCard: React.FC<{
         <div className="mt-2 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-[11.5px] sm:text-[12px] text-white/50 shrink-0">
-              <ArrowDown className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-400" />
+              <ArrowDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" style={{ color: NET_DOWN }} />
               {t('widget.down')}
             </span>
             <span className="text-[13.5px] sm:text-[15.5px] font-semibold text-white tabular-nums truncate">
@@ -181,13 +198,24 @@ const WidgetCard: React.FC<{
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-[11.5px] sm:text-[12px] text-white/50 shrink-0">
-              <ArrowUp className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-sky-400" />
+              <ArrowUp className="h-3 w-3 sm:h-3.5 sm:w-3.5" style={{ color: NET_UP }} />
               {t('widget.up')}
             </span>
             <span className="text-[13.5px] sm:text-[15.5px] font-semibold text-white/90 tabular-nums truncate">
               {formatRate(tx)}
             </span>
           </div>
+          {/* Down and up share one scale; the colors match the arrows above. */}
+          <Sparkline
+            samples={history}
+            series={[
+              { value: (s) => s.rx, color: NET_DOWN },
+              { value: (s) => s.tx, color: NET_UP },
+            ]}
+            max={history.reduce((m, s) => Math.max(m, s.rx, s.tx), 64 * 1024)}
+            title={t('widget.history')}
+            className="h-5 w-full"
+          />
         </div>
       </motion.button>
     );
@@ -260,7 +288,7 @@ export const DesktopView: React.FC<{
   settings: Settings;
   hasActiveWindow: boolean;
 }> = ({ user, settings, hasActiveWindow }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const usage = useLiveUsage();
 
@@ -281,7 +309,7 @@ export const DesktopView: React.FC<{
     return m;
   }, [appStatuses]);
 
-  const greeting = useMemo(() => t(greetingKey(), { name: user.displayName }), [t, user.displayName]);
+  const groups = useMemo(() => groupApps(apps, lang), [apps, lang]);
 
   const activeWidgets = settings.widgets.slice(0, 4);
 
@@ -292,17 +320,7 @@ export const DesktopView: React.FC<{
         hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
     >
-      {/* Greeting */}
-      <motion.header
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="flex flex-col items-center text-center"
-      >
-        <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
-          {greeting}
-        </h1>
-      </motion.header>
+      <HomeHeader user={user} statuses={appStatuses} />
 
       {/* Widgets row (up to 4) */}
       {activeWidgets.length > 0 && (
@@ -348,54 +366,65 @@ export const DesktopView: React.FC<{
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-y-6 gap-x-3 sm:gap-x-5 justify-items-center">
-            {apps.map((app) => {
-              const st = statusMap.get(app.id);
-              const dotColor =
-                !app.healthCheck || !st || st.status === 'unknown'
-                  ? 'bg-white/35'
-                  : st.status === 'up'
-                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-                    : 'bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]';
-              const statusTitle =
-                !app.healthCheck || !st || st.status === 'unknown'
-                  ? t('desktop.statusUnknown')
-                  : st.status === 'up'
-                    ? `${t('desktop.statusUp')}${st.latencyMs != null ? ` · ${st.latencyMs}ms` : ''}`
-                    : t('desktop.statusDown');
+          <div className="space-y-7">
+            {groups.map((group) => (
+              <div key={group.key}>
+                {group.label && (
+                  <h2 className="mb-3 border-b border-white/10 px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wider text-white/65 desktop-text-shadow">
+                    {group.label}
+                  </h2>
+                )}
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-y-6 gap-x-3 sm:gap-x-5 justify-items-center">
+                {group.apps.map((app) => {
+                  const st = statusMap.get(app.id);
+                  const dotColor =
+                    !app.healthCheck || !st || st.status === 'unknown'
+                      ? 'bg-white/35'
+                      : st.status === 'up'
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
+                        : 'bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]';
+                  const statusTitle =
+                    !app.healthCheck || !st || st.status === 'unknown'
+                      ? t('desktop.statusUnknown')
+                      : st.status === 'up'
+                        ? `${t('desktop.statusUp')}${st.latencyMs != null ? ` · ${st.latencyMs}ms` : ''}`
+                        : t('desktop.statusDown');
 
-              return (
-                <motion.a
-                  key={app.id}
-                  href={app.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  whileHover={{ scale: 1.05, y: -2 }}
-                  whileTap={{ scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-                  title={app.description ? `${app.name} — ${app.description}` : app.name}
-                  className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
-                >
-                  <div className="relative">
-                    <AppIconView
-                      icon={app.icon}
-                      name={app.name}
-                      size={68}
-                      className="transition-shadow duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
-                    />
-                    {app.healthCheck && (
-                      <span
-                        title={statusTitle}
-                        className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] ${dotColor}`}
-                      />
-                    )}
-                  </div>
-                  <span className="mt-2.5 text-[13px] font-medium text-white/95 text-center leading-tight line-clamp-2 desktop-text-shadow">
-                    {app.name}
-                  </span>
-                </motion.a>
-              );
-            })}
+                  return (
+                    <motion.a
+                      key={app.id}
+                      href={app.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      whileHover={{ scale: 1.05, y: -2 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                      title={app.description ? `${app.name} — ${app.description}` : app.name}
+                      className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
+                    >
+                      <div className="relative">
+                        <AppIconView
+                          icon={app.icon}
+                          name={app.name}
+                          size={68}
+                          className="transition-shadow duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
+                        />
+                        {app.healthCheck && (
+                          <span
+                            title={statusTitle}
+                            className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] ${dotColor}`}
+                          />
+                        )}
+                      </div>
+                      <span className="mt-2.5 text-[13px] font-medium text-white/95 text-center leading-tight line-clamp-2 desktop-text-shadow">
+                        {app.name}
+                      </span>
+                    </motion.a>
+                  );
+                })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </motion.section>
