@@ -27,6 +27,9 @@ use crate::{
     error::{ApiQuery, AppError, Result, blocking},
 };
 
+/// Shells open at once. Each one is a full login shell as the service user.
+pub const MAX_TERMINALS: usize = 8;
+
 #[derive(Deserialize)]
 struct TerminalQuery {
     cols: Option<u16>,
@@ -125,12 +128,29 @@ async fn open(
     ws: WebSocketUpgrade,
 ) -> Result<Response> {
     let size = size(query.cols.unwrap_or(120), query.rows.unwrap_or(32))?;
+    let permit = state
+        .0
+        .terminal_slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| {
+            AppError::new(
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "terminal_limit",
+                "Too many terminals are open. Close one and try again.",
+            )
+        })?;
     Ok(session.upgrade(
         state,
         ws.max_message_size(1024 * 1024),
         move |mut socket| async move {
+            let _permit = permit;
+            // Terminals are root-adjacent, so every open and close is recorded.
+            let started = std::time::Instant::now();
             if let Ok(terminal) = blocking(move || spawn(size)).await {
+                tracing::info!("terminal opened");
                 serve(&mut socket, terminal).await;
+                tracing::info!(seconds = started.elapsed().as_secs(), "terminal closed");
             }
             let _ = tokio::time::timeout(Duration::from_secs(1), socket.send(Message::Close(None)))
                 .await;
