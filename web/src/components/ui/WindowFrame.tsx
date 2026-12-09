@@ -95,7 +95,7 @@ export const DialogFrame: React.FC<{
 
   return createPortal(
     <div
-      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/55`}
+      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-[4px]`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
