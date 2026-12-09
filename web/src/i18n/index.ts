@@ -130,9 +130,7 @@ const tr = {
   // Desktop
   'desktop.noApps': 'Henüz uygulama eklenmedi.',
   'desktop.addFirstApp': 'Uygulama ekle',
-  'desktop.statusUp': 'Çalışıyor',
   'desktop.statusDown': 'Erişilemiyor',
-  'desktop.statusUnknown': 'Bilinmiyor',
 
   // Files
   'files.title': 'Dosyalar',
@@ -480,9 +478,7 @@ const en: Record<TranslationKey, string> = {
   // Desktop
   'desktop.noApps': 'No apps added yet.',
   'desktop.addFirstApp': 'Add app',
-  'desktop.statusUp': 'Online',
   'desktop.statusDown': 'Offline',
-  'desktop.statusUnknown': 'Unknown',
 
   // Files
   'files.title': 'Files',

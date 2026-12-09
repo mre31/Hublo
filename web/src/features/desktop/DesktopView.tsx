@@ -397,19 +397,8 @@ export const DesktopView: React.FC<{
             {/* The negative margin puts the outer icons flush with the widget cards: (tile - 68px icon) / 2. */}
             <div className="-mx-3 sm:-mx-[18px] grid grid-cols-[repeat(3,92px)] sm:grid-cols-[repeat(5,104px)] md:grid-cols-[repeat(6,104px)] justify-between gap-y-6">
               {shownApps.map((app) => {
-                const st = statusMap.get(app.id);
-                const dotColor =
-                  !app.healthCheck || !st || st.status === 'unknown'
-                    ? 'bg-white/35'
-                    : st.status === 'up'
-                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-                      : 'bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]';
-                const statusTitle =
-                  !app.healthCheck || !st || st.status === 'unknown'
-                    ? t('desktop.statusUnknown')
-                    : st.status === 'up'
-                      ? `${t('desktop.statusUp')}${st.latencyMs != null ? ` · ${st.latencyMs}ms` : ''}`
-                      : t('desktop.statusDown');
+                // Only problems are marked: a healthy or unchecked app looks plain.
+                const down = app.healthCheck && statusMap.get(app.id)?.status === 'down';
 
                 return (
                   <motion.a
@@ -420,7 +409,7 @@ export const DesktopView: React.FC<{
                     whileHover={{ scale: 1.05, y: -2 }}
                     whileTap={{ scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-                    title={app.description ? `${app.name} — ${app.description}` : app.name}
+                    title={[app.name, app.description, down && t('desktop.statusDown')].filter(Boolean).join(' — ')}
                     className="group flex flex-col items-center w-[92px] sm:w-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl p-1"
                   >
                     <div className="relative">
@@ -428,16 +417,19 @@ export const DesktopView: React.FC<{
                         icon={app.icon}
                         name={app.name}
                         size={68}
-                        className="transition-shadow duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
+                        className={`transition duration-200 group-hover:shadow-[0_14px_34px_rgba(0,0,0,0.5)] ${
+                          down ? 'opacity-45' : ''
+                        }`}
                       />
-                      {app.healthCheck && (
+                      {down && (
                         <span
-                          title={statusTitle}
-                          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] ${dotColor}`}
+                          role="img"
+                          aria-label={t('desktop.statusDown')}
+                          className="absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-[#101218] bg-[#ff5a4f] shadow-[0_0_8px_rgba(255,90,79,0.75)]"
                         />
                       )}
                     </div>
-                    <span className="mt-2.5 text-[13px] font-medium text-white/95 text-center leading-tight line-clamp-2 desktop-text-shadow">
+                    <span className={`mt-2.5 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
                       {app.name}
                     </span>
                   </motion.a>
