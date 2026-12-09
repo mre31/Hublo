@@ -9,7 +9,7 @@ use anyhow::{Context, ensure};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub listen: SocketAddr,
     pub allowed_hosts: Vec<String>,
@@ -24,6 +24,7 @@ pub struct Config {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LocationConfig {
     pub id: String,
     pub name: String,
@@ -31,7 +32,7 @@ pub struct LocationConfig {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct FilesConfig {
     pub max_upload_bytes: u64,
     pub max_zip_bytes: u64,
@@ -40,7 +41,7 @@ pub struct FilesConfig {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct MountConfig {
     pub network_root: PathBuf,
     pub mount_helper: PathBuf,

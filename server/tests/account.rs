@@ -842,3 +842,80 @@ async fn app_grid_settings_default_for_old_data_and_persist() {
     assert_eq!(saved["appIconSize"], "large");
     assert_eq!(saved["appSpacing"], "tight");
 }
+
+#[tokio::test]
+async fn if_range_and_restore_into_a_deleted_folder() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    std::fs::write(files.join("clip.txt"), b"0123456789").unwrap();
+    let url = format!("/api/files/raw?path=/home/clip.txt&mk={}", session.media);
+    let get = |range: Option<&str>, if_range: Option<&str>| {
+        let mut builder = request(Method::GET, &url).header(header::COOKIE, &session.cookie);
+        if let Some(range) = range {
+            builder = builder.header(header::RANGE, range);
+        }
+        if let Some(value) = if_range {
+            builder = builder.header(header::IF_RANGE, value);
+        }
+        builder.body(Body::empty()).unwrap()
+    };
+    let full = fixture.send(get(None, None)).await;
+    let etag = full.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(full.headers().contains_key(header::LAST_MODIFIED));
+    let partial = fixture.send(get(Some("bytes=2-4"), Some(&etag))).await;
+    assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+    let stale = fixture
+        .send(get(Some("bytes=2-4"), Some("\"stale\"")))
+        .await;
+    assert_eq!(stale.status(), StatusCode::OK);
+
+    std::fs::create_dir_all(files.join("a/b")).unwrap();
+    std::fs::write(files.join("a/b/note.txt"), b"x").unwrap();
+    let send = |method: Method, path: &str, body: Value| {
+        authenticated(method, path, &session)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let trashed = fixture
+        .send(send(
+            Method::POST,
+            "/api/files/trash",
+            json!({"paths": ["/home/a/b/note.txt"]}),
+        ))
+        .await;
+    assert_eq!(trashed.status(), StatusCode::NO_CONTENT);
+    let trashed = fixture
+        .send(send(
+            Method::POST,
+            "/api/files/trash",
+            json!({"paths": ["/home/a"]}),
+        ))
+        .await;
+    assert_eq!(trashed.status(), StatusCode::NO_CONTENT);
+    let list = fixture
+        .send(
+            authenticated(Method::GET, "/api/files/trash", &session)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    let list = json_body(list).await;
+    let id = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "note.txt")
+        .unwrap()["id"]
+        .clone();
+    let restored = fixture
+        .send(send(
+            Method::POST,
+            "/api/files/trash/restore",
+            json!({"ids": [id]}),
+        ))
+        .await;
+    assert_eq!(restored.status(), StatusCode::NO_CONTENT);
+    assert!(files.join("a/b/note.txt").exists());
+}

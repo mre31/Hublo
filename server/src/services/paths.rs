@@ -21,7 +21,7 @@ pub const TEMP_PREFIX: &str = ".hublo-";
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct VirtualPath {
     pub id: String,
-    parts: Vec<String>,
+    pub parts: Vec<String>,
 }
 
 impl VirtualPath {
@@ -488,13 +488,34 @@ pub fn ensure_not_inside(source: &Node, destination: &Node) -> Result<()> {
     Ok(())
 }
 
-pub fn copy_item(source: &Node, destination: &Node, name: &OsStr) -> Result<()> {
+/// A finished copy waiting in a temporary directory beside its destination.
+pub struct StagedCopy {
+    temp: tempfile::TempDir,
+    stage_dir: Node,
+}
+
+/// The slow part of a copy. It needs no lock because nothing is visible until it is published.
+pub fn stage_copy(source: &Node, destination: &Node) -> Result<StagedCopy> {
     ensure_not_inside(source, destination)?;
     let temp = temp_dir(destination)?;
-    let stage = temp.path().join("item");
-    copy_tree(source, &stage)?;
+    copy_tree(source, &temp.path().join("item"))?;
     let stage_dir = Node::from_fd(File::open(temp.path())?)?;
-    rename(&stage_dir, OsStr::new("item"), destination, name)
+    Ok(StagedCopy { temp, stage_dir })
+}
+
+pub fn publish_copy(staged: &StagedCopy, destination: &Node, name: &OsStr) -> Result<()> {
+    let _ = &staged.temp;
+    rename(&staged.stage_dir, OsStr::new("item"), destination, name)
+}
+
+/// Best-effort removal of an item this process created, used to undo a partial batch.
+pub fn remove_item(parent: &Node, name: &OsStr) {
+    let path = parent.path().join(name);
+    let _ = match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(&path),
+        Ok(_) => fs::remove_file(&path),
+        Err(_) => Ok(()),
+    };
 }
 
 pub fn move_item(source: &Node, name: &OsStr, destination: &Node, target: &OsStr) -> Result<()> {
