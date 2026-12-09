@@ -44,7 +44,7 @@ export const WindowFrame: React.FC<{
         initial={{ opacity: 0, y: 26, scale: 0.965 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
-        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
         className={`hublo-window pointer-events-auto relative flex flex-col w-full h-[100dvh] md:w-[92vw] md:max-w-[1400px] md:h-[calc(100dvh-52px)] rounded-t-[28px] md:rounded-t-[38px] md:rounded-b-none border-b-0 overflow-hidden ${className}`}
       >
         <button
@@ -105,7 +105,7 @@ export const DialogFrame: React.FC<{
         initial={{ opacity: 0, scale: 0.95, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ type: 'spring', stiffness: 340, damping: 30 }}
         onClick={(e) => e.stopPropagation()}
         className={`hublo-dialog w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
       >
