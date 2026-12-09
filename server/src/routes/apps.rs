@@ -339,7 +339,7 @@ async fn measure(state: &AppState, app: App) -> Result<AppStatus> {
         return Ok(AppStatus::unknown(app.id));
     };
     let start = Instant::now();
-    let response = state.0.http.get(url).send().await;
+    let response = state.0.health_http.get(url).send().await;
     let http_status = response.ok().map(|response| response.status().as_u16());
     let status = AppStatus {
         id: app.id.clone(),

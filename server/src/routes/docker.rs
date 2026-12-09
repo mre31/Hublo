@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension, Json, Router,
@@ -20,8 +23,9 @@ use bollard::{
     },
     query_parameters::{ListContainersOptionsBuilder, LogsOptionsBuilder, StatsOptionsBuilder},
 };
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
+use tokio::sync::OnceCell;
 
 use crate::{
     AppState,
@@ -49,7 +53,7 @@ struct Port {
     protocol: &'static str,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ContainerStats {
     id: String,
@@ -76,16 +80,44 @@ pub fn routes() -> Router<AppState> {
 }
 
 const SOCKET: &str = "/var/run/docker.sock";
+/// Short calls (listing, inspecting) give up quickly.
+const QUICK_TIMEOUT: u64 = 15;
+/// Stopping waits for the container's own grace period (10 s by default), so it needs more room.
+const ACTION_TIMEOUT: u64 = 180;
+const STATS_TTL: Duration = Duration::from_secs(2);
+const MAX_LOG_TAIL: usize = 10_000;
 
 /// Every client must negotiate: older daemons reject bollard's default API version.
-async fn negotiated(path: &str) -> std::result::Result<Docker, Error> {
-    Docker::connect_with_unix(path, 15, API_DEFAULT_VERSION)?
+async fn negotiated(path: &str, timeout: u64) -> std::result::Result<Docker, Error> {
+    Docker::connect_with_unix(path, timeout, API_DEFAULT_VERSION)?
         .negotiate_version()
         .await
 }
 
-async fn connect() -> Result<Docker> {
-    negotiated(SOCKET).await.map_err(docker_error)
+/// Docker clients are built once (lazily, since the daemon may start after Hublo) and shared.
+#[derive(Default)]
+pub struct Client {
+    quick: OnceCell<Docker>,
+    action: OnceCell<Docker>,
+    stats: tokio::sync::Mutex<Option<(Instant, Arc<Vec<ContainerStats>>)>>,
+}
+
+impl Client {
+    async fn quick(&self) -> Result<Docker> {
+        self.quick
+            .get_or_try_init(|| negotiated(SOCKET, QUICK_TIMEOUT))
+            .await
+            .cloned()
+            .map_err(docker_error)
+    }
+
+    async fn action(&self) -> Result<Docker> {
+        self.action
+            .get_or_try_init(|| negotiated(SOCKET, ACTION_TIMEOUT))
+            .await
+            .cloned()
+            .map_err(docker_error)
+    }
 }
 
 fn docker_error(error: Error) -> AppError {
@@ -96,11 +128,17 @@ fn docker_error(error: Error) -> AppError {
         Error::DockerResponseServerError {
             status_code: 409,
             message,
-        } => AppError::conflict(message),
+        } => {
+            tracing::debug!(%message, "Docker conflict");
+            AppError::conflict("Docker could not do that in the container's current state")
+        }
         Error::DockerResponseServerError {
             status_code: 400,
             message,
-        } => AppError::invalid(message),
+        } => {
+            tracing::debug!(%message, "Docker rejected the request");
+            AppError::invalid("Docker rejected the request")
+        }
         error => {
             tracing::debug!(%error, "Docker API unavailable");
             AppError::new(
@@ -112,14 +150,24 @@ fn docker_error(error: Error) -> AppError {
     }
 }
 
-async fn status() -> Json<serde_json::Value> {
-    let version = async { negotiated(SOCKET).await?.version().await }.await;
+async fn status(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let version = async {
+        state
+            .0
+            .docker
+            .quick()
+            .await?
+            .version()
+            .await
+            .map_err(docker_error)
+    }
+    .await;
     Json(match version {
         Ok(version) => {
             serde_json::json!({"available": true, "version": version.version, "error": null})
         }
-        Err(error) => {
-            serde_json::json!({"available": false, "version": null, "error": error.to_string()})
+        Err(_) => {
+            serde_json::json!({"available": false, "version": null, "error": "Docker is unavailable"})
         }
     })
 }
@@ -133,8 +181,8 @@ fn container_name(summary: &ContainerSummary, id: &str) -> String {
         .unwrap_or_else(|| id.to_owned())
 }
 
-async fn containers() -> Result<Json<Vec<Container>>> {
-    let docker = connect().await?;
+async fn containers(State(state): State<AppState>) -> Result<Json<Vec<Container>>> {
+    let docker = state.0.docker.quick().await?;
     let summaries = docker
         .list_containers(Some(
             ListContainersOptionsBuilder::default().all(true).build(),
@@ -220,16 +268,26 @@ fn cpu_percent(current: Option<&ContainerCpuStats>, previous: Option<&ContainerC
     }
 }
 
-async fn stats() -> Result<Json<Vec<ContainerStats>>> {
-    let docker = connect().await?;
+async fn stats(State(state): State<AppState>) -> Result<Json<Arc<Vec<ContainerStats>>>> {
+    // Sampling every container takes about a second each, so concurrent callers share one result.
+    let mut cache = state.0.docker.stats.lock().await;
+    if let Some((taken, stats)) = cache.as_ref()
+        && taken.elapsed() < STATS_TTL
+    {
+        return Ok(Json(stats.clone()));
+    }
+    let docker = state.0.docker.quick().await?;
+    let stats = Arc::new(sample_stats(&docker).await?);
+    *cache = Some((Instant::now(), stats.clone()));
+    Ok(Json(stats))
+}
+
+async fn sample_stats(docker: &Docker) -> Result<Vec<ContainerStats>> {
     let running = docker.list_containers(None).await.map_err(docker_error)?;
     let stats: Vec<Option<ContainerStats>> = stream::iter(running)
         .map(|container| {
-            let docker = &docker;
             async move {
-                let Some(id) = container.id.clone() else {
-                    return Ok(None);
-                };
+                let id = container.id.clone()?;
                 let name = container_name(&container, &id);
                 let options = StatsOptionsBuilder::default()
                     .stream(false)
@@ -241,8 +299,12 @@ async fn stats() -> Result<Json<Vec<ContainerStats>>> {
                         status_code: 404 | 409,
                         ..
                     }))
-                    | None => return Ok(None),
-                    Some(Err(error)) => return Err(docker_error(error)),
+                    | None => return None,
+                    // One broken container must not hide the others.
+                    Some(Err(error)) => {
+                        tracing::debug!(%error, %id, "could not sample container stats");
+                        return None;
+                    }
                 };
                 let cpu_percent =
                     cpu_percent(sample.cpu_stats.as_ref(), sample.precpu_stats.as_ref());
@@ -262,19 +324,19 @@ async fn stats() -> Result<Json<Vec<ContainerStats>>> {
                         memory.limit.unwrap_or(0),
                     )
                 });
-                Ok(Some(ContainerStats {
+                Some(ContainerStats {
                     id,
                     name,
                     cpu_percent,
                     memory_used,
                     memory_limit,
-                }))
+                })
             }
         })
         .buffered(16)
-        .try_collect()
-        .await?;
-    Ok(Json(stats.into_iter().flatten().collect()))
+        .collect()
+        .await;
+    Ok(stats.into_iter().flatten().collect())
 }
 
 fn action_result<T>(result: std::result::Result<T, Error>) -> Result<StatusCode> {
@@ -287,16 +349,40 @@ fn action_result<T>(result: std::result::Result<T, Error>) -> Result<StatusCode>
     }
 }
 
-async fn start(Path(id): Path<String>) -> Result<StatusCode> {
-    action_result(connect().await?.start_container(&id, None).await)
+async fn start(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
+    action_result(
+        state
+            .0
+            .docker
+            .action()
+            .await?
+            .start_container(&id, None)
+            .await,
+    )
 }
 
-async fn stop(Path(id): Path<String>) -> Result<StatusCode> {
-    action_result(connect().await?.stop_container(&id, None).await)
+async fn stop(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
+    action_result(
+        state
+            .0
+            .docker
+            .action()
+            .await?
+            .stop_container(&id, None)
+            .await,
+    )
 }
 
-async fn restart(Path(id): Path<String>) -> Result<StatusCode> {
-    action_result(connect().await?.restart_container(&id, None).await)
+async fn restart(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
+    action_result(
+        state
+            .0
+            .docker
+            .action()
+            .await?
+            .restart_container(&id, None)
+            .await,
+    )
 }
 
 async fn logs(
@@ -306,12 +392,12 @@ async fn logs(
     ApiQuery(query): ApiQuery<LogQuery>,
     ws: WebSocketUpgrade,
 ) -> Result<Response> {
-    let docker = connect().await?;
+    let docker = state.0.docker.quick().await?;
     docker
         .inspect_container(&id, None)
         .await
         .map_err(docker_error)?;
-    let tail = query.tail.unwrap_or(200).to_string();
+    let tail = query.tail.unwrap_or(200).min(MAX_LOG_TAIL).to_string();
     Ok(session.upgrade(state, ws, move |mut socket| async move {
         stream_logs(&mut socket, docker, id, tail).await;
         let _ =
@@ -418,7 +504,7 @@ mod tests {
         let path = dir.path().join("docker.sock");
         tokio::spawn(old_daemon(UnixListener::bind(&path).unwrap()));
 
-        let docker = negotiated(path.to_str().unwrap()).await.unwrap();
+        let docker = negotiated(path.to_str().unwrap(), 15).await.unwrap();
         assert_eq!(docker.version().await.unwrap().version.unwrap(), "26.1.5");
     }
 }
