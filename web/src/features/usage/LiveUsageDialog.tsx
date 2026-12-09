@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Box, MoreHorizontal, RotateCw, Square, TerminalSquare } from 'lucide-react';
@@ -30,6 +31,26 @@ export const LiveUsageDialog: React.FC = () => {
   );
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [logsTarget, setLogsTarget] = useState<{ id: string; name: string } | null>(null);
+
+  // The details panel gets an explicit height so that switching metrics can animate it.
+  const [panelHeight, setPanelHeight] = useState<number>();
+  const measurePanel = useCallback((content: HTMLDivElement) => {
+    const panel = content.parentElement!;
+    const body = panel.parentElement!;
+    const update = () => {
+      const room = window.innerHeight * 0.8 - panel.offsetTop - parseFloat(getComputedStyle(body).paddingBottom);
+      // Two extra pixels for the panel's border.
+      setPanelHeight(Math.max(220, Math.min(content.offsetHeight + 2, room)));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(content);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   const { data: apps = [] } = useQuery({ queryKey: ['apps'], queryFn: api.apps });
   const { data: stats = [], error: statsError } = useQuery({
@@ -90,7 +111,7 @@ export const LiveUsageDialog: React.FC = () => {
         zIndexClass="z-50"
         ariaLabel={t('usage.title')}
       >
-        <div className="p-5 sm:p-6 flex flex-col max-h-[80dvh] overflow-y-auto" onClick={() => setMenuOpenId(null)}>
+        <div className="relative p-5 sm:p-6 flex flex-col max-h-[80dvh] overflow-y-auto" onClick={() => setMenuOpenId(null)}>
           {/* Title */}
           <div className="flex items-center justify-between mb-5">
             <h1 className="text-[22px] font-semibold tracking-tight text-white">{t('usage.title')}</h1>
@@ -151,112 +172,125 @@ export const LiveUsageDialog: React.FC = () => {
           </div>
 
           {/* Details of the selected metric: disks, interfaces or containers */}
-          <div className="mt-4 flex-1 min-h-[220px] overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.05]">
-            {activeTab === 'storage' ? (
-              <DiskList disks={usage?.storage.disks ?? []} />
-            ) : activeTab === 'network' ? (
-              <InterfaceList interfaces={usage?.network.interfaces ?? []} />
-            ) : dockerUnavailable ? (
-              <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
-                {t('apps.dockerUnavailable')}
-              </div>
-            ) : sortedStats.length === 0 ? (
-              <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
-                {t('usage.noContainers')}
-              </div>
-            ) : (
-              sortedStats.map((c) => {
-                const linkedApp = appByContainer.get(c.name);
-                const pct =
-                  activeTab === 'memory'
-                    ? Math.min(100, Math.round((c.memoryUsed / Math.max(1, memTotal)) * 100))
-                    : activeTab === 'gpu'
-                      ? 0
-                      : Math.min(100, Math.round(c.cpuPercent));
-
-                const metricDisplay =
-                  activeTab === 'memory'
-                    ? formatBytesCompact(c.memoryUsed)
-                    : activeTab === 'gpu'
-                      ? t('usage.notUsingGpu')
-                      : `${c.cpuPercent.toFixed(1)}%`;
-
-                return (
-                  <div
-                    key={c.id}
-                    className="relative flex items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {linkedApp ? (
-                        <AppIconView icon={linkedApp.icon} name={linkedApp.name} size={26} />
-                      ) : (
-                        <div className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/10 text-white/75">
-                          <Box className="h-3.5 w-3.5" />
-                        </div>
-                      )}
-                      <span className="text-[14px] font-medium text-white/92 truncate">
-                        {linkedApp?.name ?? c.name}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      {activeTab !== 'gpu' && (
-                        <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
-                            style={{ width: `${Math.max(2, pct)}%` }}
-                          />
-                        </div>
-                      )}
-                      <span className="min-w-[78px] text-right text-[13px] text-[var(--text-2)] tabular-nums">
-                        {metricDisplay}
-                      </span>
-                      <div className="relative" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => setMenuOpenId((prev) => (prev === c.id ? null : c.id))}
-                          aria-label="Actions"
-                          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10 text-white/50 hover:text-white cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                        {menuOpenId === c.id && (
-                          <div className="hublo-popover absolute right-0 top-8 z-30 w-44 rounded-2xl p-1.5 text-[13px]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMenuOpenId(null);
-                                setLogsTarget({ id: c.id, name: c.name });
-                              }}
-                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
-                            >
-                              <TerminalSquare className="h-3.5 w-3.5" />
-                              {t('usage.viewLogs')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => runAction(c.id, 'restart')}
-                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
-                            >
-                              <RotateCw className="h-3.5 w-3.5" />
-                              {t('usage.restartContainer')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => runAction(c.id, 'stop')}
-                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-[#ff7b72] hover:bg-[var(--danger-soft)] cursor-pointer"
-                            >
-                              <Square className="h-3.5 w-3.5" />
-                              {t('usage.stopContainer')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+          <div
+            style={{ height: panelHeight }}
+            className="mt-4 shrink-0 overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] transition-[height] duration-300 ease-out motion-reduce:transition-none"
+          >
+            <div ref={measurePanel}>
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.25 }}
+                className="divide-y divide-white/[0.05]"
+              >
+                {activeTab === 'storage' ? (
+                  <DiskList disks={usage?.storage.disks ?? []} />
+                ) : activeTab === 'network' ? (
+                  <InterfaceList interfaces={usage?.network.interfaces ?? []} />
+                ) : dockerUnavailable ? (
+                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                    {t('apps.dockerUnavailable')}
                   </div>
-                );
-              })
-            )}
+                ) : sortedStats.length === 0 ? (
+                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                    {t('usage.noContainers')}
+                  </div>
+                ) : (
+                  sortedStats.map((c) => {
+                    const linkedApp = appByContainer.get(c.name);
+                    const pct =
+                      activeTab === 'memory'
+                        ? Math.min(100, Math.round((c.memoryUsed / Math.max(1, memTotal)) * 100))
+                        : activeTab === 'gpu'
+                          ? 0
+                          : Math.min(100, Math.round(c.cpuPercent));
+
+                    const metricDisplay =
+                      activeTab === 'memory'
+                        ? formatBytesCompact(c.memoryUsed)
+                        : activeTab === 'gpu'
+                          ? t('usage.notUsingGpu')
+                          : `${c.cpuPercent.toFixed(1)}%`;
+
+                    return (
+                      <div
+                        key={c.id}
+                        className="relative flex items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {linkedApp ? (
+                            <AppIconView icon={linkedApp.icon} name={linkedApp.name} size={26} />
+                          ) : (
+                            <div className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/10 text-white/75">
+                              <Box className="h-3.5 w-3.5" />
+                            </div>
+                          )}
+                          <span className="text-[14px] font-medium text-white/92 truncate">
+                            {linkedApp?.name ?? c.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          {activeTab !== 'gpu' && (
+                            <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
+                                style={{ width: `${Math.max(2, pct)}%` }}
+                              />
+                            </div>
+                          )}
+                          <span className="min-w-[78px] text-right text-[13px] text-[var(--text-2)] tabular-nums">
+                            {metricDisplay}
+                          </span>
+                          <div className="relative" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setMenuOpenId((prev) => (prev === c.id ? null : c.id))}
+                              aria-label="Actions"
+                              className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10 text-white/50 hover:text-white cursor-pointer"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                            {menuOpenId === c.id && (
+                              <div className="hublo-popover absolute right-0 top-8 z-30 w-44 rounded-2xl p-1.5 text-[13px]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuOpenId(null);
+                                    setLogsTarget({ id: c.id, name: c.name });
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
+                                >
+                                  <TerminalSquare className="h-3.5 w-3.5" />
+                                  {t('usage.viewLogs')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => runAction(c.id, 'restart')}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-white/90 hover:bg-white/10 cursor-pointer"
+                                >
+                                  <RotateCw className="h-3.5 w-3.5" />
+                                  {t('usage.restartContainer')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => runAction(c.id, 'stop')}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-[#ff7b72] hover:bg-[var(--danger-soft)] cursor-pointer"
+                                >
+                                  <Square className="h-3.5 w-3.5" />
+                                  {t('usage.stopContainer')}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </motion.div>
+            </div>
           </div>
         </div>
       </DialogFrame>
