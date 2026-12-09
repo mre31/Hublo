@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Play, RotateCw, Search, Square } from 'lucide-react';
@@ -77,7 +78,9 @@ export const CommandPalette: React.FC = () => {
           <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
         </button>
       )}
-      {open && <PaletteDialog onClose={() => setOpen(false)} />}
+      <AnimatePresence>
+        {open && <PaletteDialog key="palette" onClose={() => setOpen(false)} />}
+      </AnimatePresence>
     </>
   );
 };
@@ -92,6 +95,8 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [armed, setArmed] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // False while the closing animation plays; the dialog must be inert by then.
+  const isPresent = useIsPresent();
 
   const { data: apps = [] } = useQuery({ queryKey: ['apps'], queryFn: api.apps });
   const { data: containers = [], isError: dockerError } = useQuery({
@@ -102,8 +107,10 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   });
 
   useEffect(() => {
+    if (!isPresent) return;
+    const input = inputRef.current;
     const previous = document.activeElement;
-    inputRef.current?.focus();
+    input?.focus();
     // Capture phase: Escape must not also close the window underneath.
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -114,10 +121,11 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     window.addEventListener('keydown', onEscape, true);
     return () => {
       window.removeEventListener('keydown', onEscape, true);
+      input?.blur();
       if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isPresent]);
 
   const runContainer = async (id: string, name: string, action: keyof typeof ACTIONS) => {
     pushToast({ kind: 'info', title: t('palette.sent', { name }) });
@@ -184,6 +192,7 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, [index]);
 
   const choose = (command: Command) => {
+    if (!isPresent) return;
     if (command.confirm && armed !== command.id) {
       setArmed(command.id);
       return;
@@ -199,14 +208,28 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/45 backdrop-blur-md"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={`fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/45 backdrop-blur-md ${
+        isPresent ? '' : 'pointer-events-none'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={t('palette.title')}
       onClick={onClose}
     >
-      <div className="hublo-dialog w-full max-w-[560px] overflow-hidden rounded-[24px]" onClick={(e) => e.stopPropagation()}>
+      {/* Same movement as the Files window. */}
+      <motion.div
+        initial={{ opacity: 0, y: 26, scale: 0.965 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
+        className="hublo-dialog w-full max-w-[560px] overflow-hidden rounded-[24px]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center gap-3 border-b border-[var(--border)] px-5">
           <Search className="h-4 w-4 shrink-0 text-[var(--text-2)]" />
           <input
@@ -275,8 +298,8 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </button>
           ))}
         </div>
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   );
 };
