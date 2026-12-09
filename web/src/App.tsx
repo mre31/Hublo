@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, setUnauthorizedHandler } from './api/client';
+import { api, demoInfo, setUnauthorizedHandler } from './api/client';
 import { ApiError, Settings, User, Wallpaper } from './api/types';
+import { DemoBadge } from './components/ui/DemoBadge';
 import { Dock } from './components/ui/Dock';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { WallpaperBackdrop } from './components/ui/WallpaperBackdrop';
@@ -95,7 +96,12 @@ export const App: React.FC = () => {
     enabled: authenticated,
   });
 
-  const settings = fetchedSettings ?? DEFAULT_SETTINGS;
+  const demoLanguage = demoInfo()?.language;
+  const fallbackSettings = useMemo(
+    () => (demoLanguage ? { ...DEFAULT_SETTINGS, language: demoLanguage } : DEFAULT_SETTINGS),
+    [demoLanguage],
+  );
+  const settings = fetchedSettings ?? fallbackSettings;
 
   // Signed out, only the public setup-status endpoint knows the active wallpaper.
   const activeWallpaper = useMemo(
@@ -171,6 +177,7 @@ export const App: React.FC = () => {
       <MotionConfig reducedMotion="user">
         <I18nContext.Provider value={i18nValue}>
           <LoginScreen wallpaper={activeWallpaper} onSuccess={handleAuthSuccess} />
+          {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
         </I18nContext.Provider>
       </MotionConfig>
     );
@@ -221,6 +228,8 @@ export const App: React.FC = () => {
                   <Route path="*" element={null} />
                 </Routes>
               </AnimatePresence>
+
+              {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
 
               {/* Floating Bottom Dock */}
               <Dock />

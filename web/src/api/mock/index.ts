@@ -5,6 +5,13 @@ import { mockDb } from './store';
 const MOCK_SETUP_CODE = 'MOCK-DEMO-CODE-2345';
 export const initialSessionKey = mockDb.loggedIn ? mockDb.sessionKey : null;
 
+/** What the signed-out demo screens need: the credentials to prefill and the language. */
+export const demoInfo = () => ({
+  username: mockDb.user.username,
+  password: mockDb.password,
+  language: mockDb.settings.language,
+});
+
 const delay = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function mockRequest<T>(
@@ -124,6 +131,9 @@ export async function mockRequest<T>(
   if (method === 'PATCH' && pathname === '/settings') {
     mockDb.settings = { ...mockDb.settings, ...(body as Partial<typeof mockDb.settings>) };
     return { ...mockDb.settings } as T;
+  }
+  if (method === 'GET' && pathname === '/wallpapers') {
+    return mockDb.wallpapers.map((w) => ({ ...w })) as T;
   }
   if (method === 'POST' && pathname === '/wallpapers') {
     const fd = body as FormData;

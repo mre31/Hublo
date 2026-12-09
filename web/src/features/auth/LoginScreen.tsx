@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Lock, User as UserIcon } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, demoInfo } from '../../api/client';
 import { ApiError, User, Wallpaper } from '../../api/types';
 import { HubloLogo } from '../../components/icons/HubloIcons';
 import { WallpaperBackdrop } from '../../components/ui/WallpaperBackdrop';
@@ -12,8 +12,8 @@ export const LoginScreen: React.FC<{
   onSuccess: (user: User) => void;
 }> = ({ wallpaper, onSuccess }) => {
   const { t } = useI18n();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState(() => demoInfo()?.username ?? '');
+  const [password, setPassword] = useState(() => demoInfo()?.password ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 

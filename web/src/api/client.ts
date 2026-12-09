@@ -50,6 +50,10 @@ async function authenticate(response: Promise<User & { sessionKey: string }>): P
   return user;
 }
 
+export function demoInfo() {
+  return mock?.demoInfo();
+}
+
 export function connectMockTerminal(term: Terminal) {
   return mock?.connectTerminal(term);
 }

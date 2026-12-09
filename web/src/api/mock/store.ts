@@ -109,7 +109,7 @@ class MockDatabase {
   };
 
   settings: Settings = {
-    language: 'tr',
+    language: navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en',
     wallpaper: 'forest',
     widgets: ['cpu', 'memory', 'storage', 'network'],
     fontScale: 1,
