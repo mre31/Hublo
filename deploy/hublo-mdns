@@ -21,8 +21,11 @@ def addresses(listen):
     interfaces = json.loads(subprocess.check_output(["ip", "-j", "address", "show", "up"]))
     found = set()
     for interface in interfaces:
-        name = interface["ifname"]
-        if ("MULTICAST" not in interface["flags"] or name.startswith(VIRTUAL_INTERFACES)
+        # iproute2 can emit empty objects (e.g. for veths whose peer lives in another netns).
+        name = interface.get("ifname")
+        if (not name or "ifindex" not in interface
+                or "MULTICAST" not in interface.get("flags", [])
+                or name.startswith(VIRTUAL_INTERFACES)
                 or re.fullmatch(r"br-[0-9a-f]{12}", name)):
             continue
         for info in interface.get("addr_info", []):
