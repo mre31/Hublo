@@ -72,7 +72,7 @@ impl BlockNode {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct BlockDevice {
     id: String,
@@ -301,6 +301,28 @@ fn collect_devices(
     }
 }
 
+/// Every file or thumbnail request on a USB or network location resolves the location
+/// list. Without this, opening a photo folder spawned one `lsblk` per thumbnail.
+static DEVICE_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<BlockDevice>)>> =
+    std::sync::Mutex::new(None);
+const DEVICE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn forget_devices() {
+    if let Ok(mut cache) = DEVICE_CACHE.lock() {
+        *cache = None;
+    }
+}
+
+async fn cached_block_devices(state: &AppState) -> Result<Vec<BlockDevice>> {
+    if let Ok(cache) = DEVICE_CACHE.lock()
+        && let Some((at, devices)) = cache.as_ref()
+        && at.elapsed() < DEVICE_CACHE_TTL
+    {
+        return Ok(devices.clone());
+    }
+    block_devices(state).await
+}
+
 async fn block_devices(state: &AppState) -> Result<Vec<BlockDevice>> {
     let output = command(
         Command::new("lsblk").args([
@@ -325,6 +347,9 @@ async fn block_devices(state: &AppState) -> Result<Vec<BlockDevice>> {
     );
     let mut devices: Vec<_> = found.into_values().collect();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
+    if let Ok(mut cache) = DEVICE_CACHE.lock() {
+        *cache = Some((std::time::Instant::now(), devices.clone()));
+    }
     Ok(devices)
 }
 
@@ -386,6 +411,7 @@ async fn unmount_device(
 
 async fn eject(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
     let _guard = state.0.mount_changes.lock().await;
+    forget_devices();
     let all = block_devices(&state).await?;
     let device = all
         .iter()
@@ -467,7 +493,7 @@ async fn shares(State(state): State<AppState>) -> Result<Json<Vec<NetworkShare>>
 
 pub async fn mounted_locations(state: &AppState) -> Result<Vec<MountedLocation>> {
     let mut locations = Vec::new();
-    if let Ok(devices) = block_devices(state).await {
+    if let Ok(devices) = cached_block_devices(state).await {
         locations.extend(devices.into_iter().filter_map(|device| {
             Some(MountedLocation {
                 id: device.location_id?,

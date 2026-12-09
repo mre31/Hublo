@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DockAppsIcon,
@@ -9,6 +9,7 @@ import {
   DockTerminalIcon,
   DockUsageIcon,
 } from '../icons/HubloIcons';
+import { preloadWindow } from '../../routes/lazyWindows';
 import { TranslationKey, useI18n } from '../../i18n';
 
 type DockItem = {
@@ -82,7 +83,7 @@ export const Dock: React.FC = () => {
           onMouseEnter={() => setPeeking(true)}
         />
       )}
-    <motion.nav
+    <m.nav
       aria-label="Dock"
       aria-hidden={hidden}
       initial={false}
@@ -107,24 +108,28 @@ export const Dock: React.FC = () => {
                 {label}
               </div>
 
-              <motion.button
+              <m.button
                 type="button"
                 whileHover={{ scale: 1.12, y: -4 }}
                 whileTap={{ scale: 0.95 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => navigate(to)}
+                onMouseEnter={() => preloadWindow(to.split('/')[1])}
+                onFocus={() => preloadWindow(to.split('/')[1])}
                 aria-label={label}
                 aria-current={active ? 'page' : undefined}
                 className="relative flex items-center justify-center rounded-[15px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <Icon className="w-[44px] h-[44px] sm:w-[54px] sm:h-[54px] drop-shadow-[0_6px_14px_rgba(0,0,0,0.42)]" />
-              </motion.button>
+              </m.button>
 
               {/* Active indicator bar */}
               <div className="h-[4px] mt-1 flex items-center justify-center">
                 {active && (
-                  <motion.span
-                    layoutId="dock-active-indicator"
+                  <m.span
+                    initial={{ opacity: 0, scaleX: 0.4 }}
+                    animate={{ opacity: 1, scaleX: 1 }}
+                    transition={{ duration: 0.2 }}
                     className="block h-[3px] w-4 rounded-full bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.65)]"
                   />
                 )}
@@ -133,7 +138,7 @@ export const Dock: React.FC = () => {
           );
         })}
       </div>
-    </motion.nav>
+    </m.nav>
     </>
   );
 };

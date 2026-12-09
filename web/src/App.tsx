@@ -1,25 +1,31 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, demoInfo, setUnauthorizedHandler } from './api/client';
+import { api, demoInfo, hasSessionKey, setUnauthorizedHandler } from './api/client';
 import { ApiError, Settings, User, Wallpaper } from './api/types';
 import { DemoBadge } from './components/ui/DemoBadge';
 import { Dock } from './components/ui/Dock';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { WallpaperBackdrop } from './components/ui/WallpaperBackdrop';
 import { LoginScreen } from './features/auth/LoginScreen';
-import { OnboardingScreen } from './features/auth/OnboardingScreen';
-import { AppsWindow } from './features/apps/AppsWindow';
 import { CommandPalette } from './features/desktop/CommandPalette';
 import { DesktopView } from './features/desktop/DesktopView';
-import { FilesWindow } from './features/files/FilesWindow';
-import { SettingsWindow } from './features/settings/SettingsWindow';
-import { TerminalWindow } from './features/terminal/TerminalWindow';
-import { LiveUsageDialog } from './features/usage/LiveUsageDialog';
 import { UsageProvider } from './hooks/useUsageStream';
 import { I18nContext, Language, translate } from './i18n';
 import { hexToRgb, shiftColor } from './lib/format';
+import {
+  AppsWindow,
+  FilesWindow,
+  LiveUsageDialog,
+  SettingsWindow,
+  TerminalWindow,
+  preloadAllWindowsWhenIdle,
+} from './routes/lazyWindows';
+
+const OnboardingScreen = lazy(() =>
+  import('./features/auth/OnboardingScreen').then((m) => ({ default: m.OnboardingScreen })),
+);
 
 const DEFAULT_SETTINGS: Settings = {
   language: 'tr',
@@ -67,16 +73,22 @@ export const App: React.FC = () => {
   } = useQuery({
     queryKey: ['me'],
     queryFn: api.me,
-    enabled: setupStatus?.needsSetup === false,
+    // Runs alongside setup-status instead of after it: one round trip less before first paint.
+    enabled: setupStatus?.needsSetup !== true && hasSessionKey(),
     retry: false,
+    staleTime: Infinity,
   });
 
   const authenticated = Boolean(user) && !meError;
 
+  useEffect(() => {
+    if (authenticated) preloadAllWindowsWhenIdle();
+  }, [authenticated]);
+
   // Global 401 redirect handler
   const handleUnauthorized = useCallback(() => {
+    // The key is gone, so refetching /auth/me could only answer 401 again.
     qc.setQueryData(['me'], null);
-    qc.invalidateQueries({ queryKey: ['me'] });
   }, [qc]);
 
   useEffect(() => {
@@ -167,9 +179,13 @@ export const App: React.FC = () => {
   // First-time onboarding
   if (setupStatus?.needsSetup) {
     return (
-      <MotionConfig reducedMotion="user">
-        <OnboardingScreen wallpaper={activeWallpaper} codeRequired={setupStatus.setupCodeRequired} onComplete={handleOnboardingComplete} />
+      <LazyMotion features={domAnimation} strict>
+    <MotionConfig reducedMotion="user">
+        <Suspense fallback={null}>
+          <OnboardingScreen wallpaper={activeWallpaper} codeRequired={setupStatus.setupCodeRequired} onComplete={handleOnboardingComplete} />
+        </Suspense>
       </MotionConfig>
+    </LazyMotion>
     );
   }
 
@@ -177,16 +193,19 @@ export const App: React.FC = () => {
   const isUnauth = !user || (meErrObj instanceof ApiError && meErrObj.status === 401);
   if (isUnauth) {
     return (
-      <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation} strict>
+    <MotionConfig reducedMotion="user">
         <I18nContext.Provider value={i18nValue}>
           <LoginScreen wallpaper={activeWallpaper} onSuccess={handleAuthSuccess} />
           {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
         </I18nContext.Provider>
       </MotionConfig>
+    </LazyMotion>
     );
   }
 
   return (
+    <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
       <I18nContext.Provider value={i18nValue}>
         <ToastProvider>
@@ -198,6 +217,7 @@ export const App: React.FC = () => {
               <DesktopView user={user} settings={settings} hasActiveWindow={hasActiveWindow} />
 
               {/* Route-driven Floating Windows & Dialogs */}
+              <Suspense fallback={null}>
               <AnimatePresence>
                 <Routes location={location} key={location.pathname.split('/')[1] || 'home'}>
                   <Route path="/" element={null} />
@@ -231,6 +251,7 @@ export const App: React.FC = () => {
                   <Route path="*" element={null} />
                 </Routes>
               </AnimatePresence>
+              </Suspense>
 
               {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
 
@@ -243,6 +264,7 @@ export const App: React.FC = () => {
         </ToastProvider>
       </I18nContext.Provider>
     </MotionConfig>
+    </LazyMotion>
   );
 };
 

@@ -37,6 +37,7 @@ use crate::{
 };
 
 const MAX_AGE: i64 = 30 * 24 * 60 * 60;
+const SESSION_REFRESH: i64 = 60 * 60;
 const COOKIE: &str = "hublo_session";
 
 pub type Attempts = Mutex<HashMap<IpAddr, VecDeque<Instant>>>;
@@ -232,16 +233,17 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
     let hash = token_hash(&token);
     // Subscribe before checking the database so an upgrade racing a password change is closed.
     let password_change = state.0.password_changes.subscribe();
-    let stored: Option<(Vec<u8>, Option<Vec<u8>>)> = sqlx::query_as(
-        "SELECT key_hash, media_hash FROM sessions WHERE token_hash = ? AND expires_at > ?",
+    let stored: Option<(Vec<u8>, Option<Vec<u8>>, i64)> = sqlx::query_as(
+        "SELECT key_hash, media_hash, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?",
     )
     .bind(&hash)
     .bind(Utc::now().timestamp())
     .fetch_optional(&state.0.db)
     .await?;
-    let Some((stored, stored_media)) = stored else {
+    let Some((stored, stored_media, expires_at)) = stored else {
         return Err(AppError::unauthorized("Session has expired"));
     };
+    let has_media = stored_media.is_some();
     // Elements such as <img> and <video> cannot send headers. Cookies are shared by every port
     // on a host, so file URLs also carry a read-only key which only Hublo's origin knows.
     let direct = !websocket && matches!(*method, Method::GET | Method::HEAD);
@@ -270,6 +272,17 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
         .to_owned();
 
     let now = Utc::now().timestamp();
+    // Extending the session on every request made each read a SQLite write. Once an
+    // hour is plenty for a 30-day lifetime.
+    if has_media && expires_at - now > MAX_AGE - SESSION_REFRESH {
+        request.extensions_mut().insert(Session {
+            hash,
+            key,
+            secure,
+            password_change,
+        });
+        return Ok(None);
+    }
     // Sessions created before media keys existed receive their hash here.
     let update = sqlx::query(
         "UPDATE sessions SET expires_at = ?, media_hash = ? WHERE token_hash = ? AND expires_at > ?",

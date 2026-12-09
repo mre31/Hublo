@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Box, MoreHorizontal, RotateCw, Square, TerminalSquare } from 'lucide-react';
@@ -179,7 +179,7 @@ export const LiveUsageDialog: React.FC = () => {
             className="mt-4 shrink-0 overflow-y-auto rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] transition-[height] duration-300 ease-out motion-reduce:transition-none"
           >
             <div ref={measurePanel}>
-              <motion.div
+              <m.div
                 key={activeTab}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -291,7 +291,7 @@ export const LiveUsageDialog: React.FC = () => {
                     );
                   })
                 )}
-              </motion.div>
+              </m.div>
             </div>
           </div>
         </div>

@@ -36,7 +36,14 @@ export const ContainerLogsDrawer: React.FC<{
         pending.push(line);
         if (!frame) frame = requestAnimationFrame(flush);
       },
-      setConnected,
+      (up) => {
+        // A reconnect replays the tail: start over instead of showing it twice.
+        if (up) {
+          pending = [];
+          setLines([]);
+        }
+        setConnected(up);
+      },
     );
     return () => {
       if (frame) cancelAnimationFrame(frame);

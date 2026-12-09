@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AppStatus, User } from '../../api/types';
@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n';
 import { dateTimeFormat, greetingKey } from '../../lib/format';
 import { useMinuteClock } from '../../hooks/useMinuteClock';
 
-export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React.memo(({ user, statuses }) => {
+export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: boolean }> = React.memo(({ user, statuses, paused = false }) => {
   const { t, lang } = useI18n();
   const now = useMinuteClock();
 
@@ -15,7 +15,8 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React
     queryKey: ['docker-containers'],
     queryFn: api.dockerContainers,
     retry: false,
-    refetchInterval: 30_000,
+    // The desktop stays mounted behind open windows; nobody sees it then.
+    refetchInterval: paused ? false : 30_000,
   });
 
   const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
@@ -39,7 +40,7 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React
   return (
     <>
       {/* Top-left corner on wide screens; above the greeting where it would collide with it. */}
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
@@ -52,9 +53,9 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React
         <p className="mt-0.5 min-h-5 text-[13px] text-white/65 desktop-text-shadow">
           {sentence && `${sentence.charAt(0).toLocaleUpperCase(locale)}${sentence.slice(1)}.`}
         </p>
-      </motion.div>
+      </m.div>
 
-      <motion.header
+      <m.header
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
@@ -63,7 +64,7 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React
         <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
           {t(greetingKey(now), { name: user.displayName })}
         </h1>
-      </motion.header>
+      </m.header>
     </>
   );
 });

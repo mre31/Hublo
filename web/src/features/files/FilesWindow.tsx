@@ -556,7 +556,9 @@ export const FilesWindow: React.FC = () => {
   const networkLocs = locations.filter((l) => l.kind === 'network');
   const externalLocs = locations.filter((l) => l.kind === 'external');
 
-  const isLoading = loadingDir || loadingSearch || loadingRecents || loadingTrash;
+  // Only the query behind the visible view may show the loading state.
+  const isLoading =
+    view === 'trash' ? loadingTrash : view === 'recents' ? loadingRecents : debouncedSearch ? loadingSearch : loadingDir;
 
   const sidebarContent = (
     <div className="flex flex-col h-full select-none">

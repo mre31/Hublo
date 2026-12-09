@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -116,7 +116,7 @@ const WidgetCard: React.FC<{
     const pct = usage ? Math.round(usage.cpu.percent) : 0;
     const temp = usage ? formatTemp(usage.cpu.temperatureC, settings.temperatureUnit) : '—';
     return (
-      <motion.button
+      <m.button
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
@@ -153,7 +153,7 @@ const WidgetCard: React.FC<{
             />
           </div>
         </div>
-      </motion.button>
+      </m.button>
     );
   }
 
@@ -163,7 +163,7 @@ const WidgetCard: React.FC<{
     const pct = Math.min(100, Math.round((used / total) * 100));
     const left = Math.max(0, total - used);
     return (
-      <motion.button
+      <m.button
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
@@ -191,7 +191,7 @@ const WidgetCard: React.FC<{
             />
           </div>
         </div>
-      </motion.button>
+      </m.button>
     );
   }
 
@@ -201,7 +201,7 @@ const WidgetCard: React.FC<{
     const pct = Math.min(100, Math.round((used / total) * 100));
     const left = Math.max(0, total - used);
     return (
-      <motion.button
+      <m.button
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
@@ -229,7 +229,7 @@ const WidgetCard: React.FC<{
             />
           </div>
         </div>
-      </motion.button>
+      </m.button>
     );
   }
 
@@ -237,7 +237,7 @@ const WidgetCard: React.FC<{
     const rx = usage?.network.rxBytesPerSec ?? 0;
     const tx = usage?.network.txBytesPerSec ?? 0;
     return (
-      <motion.button
+      <m.button
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.99 }}
@@ -281,7 +281,7 @@ const WidgetCard: React.FC<{
             className="h-5 w-full"
           />
         </div>
-      </motion.button>
+      </m.button>
     );
   }
 
@@ -291,7 +291,7 @@ const WidgetCard: React.FC<{
   const pct = totalCount > 0 ? Math.round((upCount / totalCount) * 100) : 0;
 
   return (
-    <motion.button
+    <m.button
       type="button"
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.99 }}
@@ -316,7 +316,7 @@ const WidgetCard: React.FC<{
           />
         </div>
       </div>
-    </motion.button>
+    </m.button>
   );
 };
 
@@ -338,7 +338,8 @@ export const DesktopView: React.FC<{
   const { data: appStatuses = [] } = useQuery({
     queryKey: ['apps-status'],
     queryFn: api.appsStatus,
-    refetchInterval: 30_000,
+    enabled: apps.some((a) => a.healthCheck) || settings.widgets.includes('apps-status'),
+    refetchInterval: hasActiveWindow ? false : 30_000,
   });
 
   const statusMap = useMemo(() => {
@@ -371,11 +372,11 @@ export const DesktopView: React.FC<{
         hasActiveWindow ? 'scale-[0.97] opacity-0 pointer-events-none select-none' : 'opacity-100'
       }`}
     >
-      <HomeHeader user={user} statuses={appStatuses} />
+      <HomeHeader user={user} statuses={appStatuses} paused={hasActiveWindow} />
 
       {/* Widgets row (up to 4) */}
       {activeWidgets.length > 0 && (
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.06 }}
@@ -400,11 +401,11 @@ export const DesktopView: React.FC<{
               />
             ),
           )}
-        </motion.section>
+        </m.section>
       )}
 
       {/* App Grid */}
-      <motion.section
+      <m.section
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.42, delay: 0.12 }}
@@ -495,7 +496,7 @@ export const DesktopView: React.FC<{
             </div>
           </>
         )}
-      </motion.section>
+      </m.section>
     </main>
   );
 });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, Globe, Server, UserPlus } from 'lucide-react';
 import { api } from '../../api/client';
 import { ApiError, User, Wallpaper } from '../../api/types';
@@ -75,7 +75,7 @@ export const OnboardingScreen: React.FC<{
   return (
     <div className="relative min-h-dvh w-full flex items-center justify-center p-4">
       <WallpaperBackdrop wallpaper={wallpaper} dimmed />
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 300, damping: 28 }}
@@ -108,7 +108,7 @@ export const OnboardingScreen: React.FC<{
 
         <AnimatePresence mode="wait">
           {step === 1 && (
-            <motion.div
+            <m.div
               key="step-1"
               initial={{ opacity: 0, x: 18 }}
               animate={{ opacity: 1, x: 0 }}
@@ -161,11 +161,11 @@ export const OnboardingScreen: React.FC<{
                 {t('common.next')}
                 <ArrowRight className="h-4 w-4" />
               </button>
-            </motion.div>
+            </m.div>
           )}
 
           {step === 2 && (
-            <motion.form
+            <m.form
               key="step-2"
               onSubmit={goStep3}
               initial={{ opacity: 0, x: 18 }}
@@ -273,11 +273,11 @@ export const OnboardingScreen: React.FC<{
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
-            </motion.form>
+            </m.form>
           )}
 
           {step === 3 && (
-            <motion.form
+            <m.form
               key="step-3"
               onSubmit={finish}
               initial={{ opacity: 0, x: 18 }}
@@ -360,10 +360,10 @@ export const OnboardingScreen: React.FC<{
                   {t('onboarding.setupComplete')}
                 </button>
               </div>
-            </motion.form>
+            </m.form>
           )}
         </AnimatePresence>
-      </motion.div>
+      </m.div>
     </div>
   );
 };

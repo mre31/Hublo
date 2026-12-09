@@ -26,6 +26,7 @@ export const WallpaperBackdrop: React.FC<{
             src={wallpaper.url}
             alt=""
             decoding="async"
+            fetchPriority="high"
             onError={() => setImgFailed(true)}
             className="absolute inset-0 h-full w-full object-cover"
           />

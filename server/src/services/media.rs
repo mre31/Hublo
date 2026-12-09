@@ -172,6 +172,9 @@ pub fn image_response(file: &str, bytes: Vec<u8>) -> Response {
                 header::CONTENT_SECURITY_POLICY,
                 "sandbox; default-src 'none'; style-src 'unsafe-inline'".to_string(),
             ),
+            // Uploaded images get a fresh UUID name and built-ins change only with the
+            // binary, so the browser need not ask again on every page load.
+            (header::CACHE_CONTROL, "private, max-age=604800".to_string()),
         ],
         Body::from(bytes),
     )

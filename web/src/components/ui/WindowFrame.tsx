@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
@@ -40,7 +40,7 @@ export const WindowFrame: React.FC<{
         onClick={onClose}
         aria-hidden="true"
       />
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 26, scale: 0.965 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -57,7 +57,7 @@ export const WindowFrame: React.FC<{
           <X className="h-4 w-4" strokeWidth={2.2} />
         </button>
         {children}
-      </motion.div>
+      </m.div>
     </div>
   );
 };
@@ -101,7 +101,7 @@ export const DialogFrame: React.FC<{
       aria-label={ariaLabel}
       onClick={onClose}
     >
-      <motion.div
+      <m.div
         initial={{ opacity: 0, scale: 0.95, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -110,8 +110,8 @@ export const DialogFrame: React.FC<{
         className={`hublo-dialog w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
       >
         {children}
-      </motion.div>
-      <motion.button
+      </m.div>
+      <m.button
         type="button"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
@@ -123,7 +123,7 @@ export const DialogFrame: React.FC<{
         className="mt-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.14] hover:bg-white/[0.24] text-white/85 hover:text-white border border-white/10 transition-colors cursor-pointer shadow-lg"
       >
         <X className="h-4 w-4" strokeWidth={2.2} />
-      </motion.button>
+      </m.button>
     </div>,
     document.body,
   );

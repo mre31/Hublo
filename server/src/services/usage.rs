@@ -295,7 +295,23 @@ pub fn start(sender: watch::Sender<Usage>, mut sampler: Sampler) {
     });
 }
 
+/// Looked up once: spawning a missing binary every two seconds is pure waste.
+fn has_nvidia_smi() -> bool {
+    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FOUND.get_or_init(|| {
+        std::env::var_os("PATH")
+            .map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
+            .chain(["/usr/bin".into(), "/usr/local/bin".into()])
+            .any(|dir| dir.join("nvidia-smi").is_file())
+    })
+}
+
 async fn nvidia_gpu() -> Option<Gpu> {
+    if !has_nvidia_smi() {
+        return None;
+    }
     let output = tokio::time::timeout(
         Duration::from_millis(900),
         Command::new("nvidia-smi")
