@@ -58,7 +58,9 @@ struct Inner {
     usage: watch::Sender<Usage>,
     sampler: Mutex<Option<Sampler>>,
     logs: LogBuffer,
-    http: reqwest::Client,
+    /// Certificate checks are off here only because it probes user-supplied app URLs.
+    health_http: reqwest::Client,
+    docker: docker::Client,
     app_status: RwLock<HashMap<String, apps::AppStatus>>,
     ffmpeg: Option<std::path::PathBuf>,
     update: update::Cache,
@@ -113,7 +115,8 @@ impl AppState {
             mount_changes: AsyncMutex::new(()),
             wallpaper_changes: AsyncMutex::new(()),
             app_changes: AsyncMutex::new(()),
-            http: reqwest::Client::builder()
+            docker: docker::Client::default(),
+            health_http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(5))
                 .danger_accept_invalid_certs(true)
                 .build()?,
