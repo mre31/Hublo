@@ -48,6 +48,7 @@ struct Inner {
     password_checks: Arc<Semaphore>,
     password_changes: watch::Sender<()>,
     zip_slots: Arc<Semaphore>,
+    terminal_slots: Arc<Semaphore>,
     login_attempts: auth::Attempts,
     auth_changes: AsyncMutex<()>,
     account_media: AsyncMutex<()>,
@@ -103,6 +104,7 @@ impl AppState {
             password_checks: Arc::new(Semaphore::new(2)),
             password_changes: watch::channel(()).0,
             zip_slots,
+            terminal_slots: Arc::new(Semaphore::new(routes::terminal::MAX_TERMINALS)),
             db,
             usage,
             logs,
@@ -129,6 +131,7 @@ impl AppState {
         if let Some(sampler) = self.0.sampler.lock().expect("sampler lock").take() {
             services::usage::start(self.0.usage.clone(), sampler);
             apps::start(self.clone());
+            services::maintenance::start(self.clone());
         }
     }
 }
