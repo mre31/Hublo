@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -17,10 +17,11 @@ import { api } from '../../api/client';
 import { AppStatus, Settings, Usage, User, WidgetId } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { Sparkline } from '../../components/ui/Sparkline';
-import { useLiveUsage, useUsageHistory } from '../../hooks/useUsageStream';
+import { UsageSample, useLiveUsage, useUsageHistory } from '../../hooks/useUsageStream';
+import { useMinuteClock } from '../../hooks/useMinuteClock';
 import { useI18n } from '../../i18n';
 import { groupApps } from '../../lib/appCategories';
-import { formatBytesCompact, formatRate, formatTemp } from '../../lib/format';
+import { dateTimeFormat, formatBytesCompact, formatRate, formatTemp } from '../../lib/format';
 import { barColor, tempColor } from '../../lib/level';
 import { HomeHeader } from './HomeHeader';
 
@@ -31,26 +32,85 @@ const GAP_PX = { tight: 16, normal: 28, wide: 56 };
 const NET_DOWN = '#199e70';
 const NET_UP = '#3987e5';
 
-function useClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
+const ClockWidget: React.FC = () => {
+  const { t, lang } = useI18n();
+  const now = useMinuteClock();
+  const timeStr = dateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  const dateStr = dateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'short' }).format(now);
+  return (
+    <div className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px]">
+      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-white/65">
+        <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
+        {t('widget.clock')}
+      </div>
+      <div className="mt-2">
+        <div className="text-[30px] leading-none font-semibold tracking-tight text-white tabular-nums">
+          {timeStr}
+        </div>
+        <div className="mt-1.5 text-[12.5px] text-white/55 capitalize">{dateStr}</div>
+      </div>
+    </div>
+  );
+};
+
+type UsageTab = 'cpu' | 'memory' | 'storage' | 'network';
+const NO_HISTORY: UsageSample[] = [];
+const NO_STATUSES: AppStatus[] = [];
+const noop = () => {};
+
+/** Subscribes to the live stream itself, so a tick re-renders only this card. */
+const UsageWidget: React.FC<{
+  widgetId: UsageTab;
+  settings: Settings;
+  onOpenUsage: (tab: UsageTab) => void;
+}> = React.memo(({ widgetId, settings, onOpenUsage }) => {
+  const usage = useLiveUsage();
+  if (widgetId === 'cpu' || widgetId === 'network') {
+    return <HistoryWidget widgetId={widgetId} usage={usage} settings={settings} onOpenUsage={onOpenUsage} />;
+  }
+  return (
+    <WidgetCard
+      widgetId={widgetId}
+      usage={usage}
+      history={NO_HISTORY}
+      settings={settings}
+      statuses={NO_STATUSES}
+      onOpenUsage={onOpenUsage}
+      onOpenApps={noop}
+    />
+  );
+});
+
+const HistoryWidget: React.FC<{
+  widgetId: UsageTab;
+  usage: Usage | null;
+  settings: Settings;
+  onOpenUsage: (tab: UsageTab) => void;
+}> = ({ widgetId, usage, settings, onOpenUsage }) => {
+  const history = useUsageHistory();
+  return (
+    <WidgetCard
+      widgetId={widgetId}
+      usage={usage}
+      history={history}
+      settings={settings}
+      statuses={NO_STATUSES}
+      onOpenUsage={onOpenUsage}
+      onOpenApps={noop}
+    />
+  );
+};
 
 const WidgetCard: React.FC<{
   widgetId: WidgetId;
   usage: Usage | null;
+  history: UsageSample[];
   settings: Settings;
   statuses: AppStatus[];
   onOpenUsage: (tab: 'cpu' | 'memory' | 'storage' | 'network') => void;
   onOpenApps: () => void;
-}> = ({ widgetId, usage, settings, statuses, onOpenUsage, onOpenApps }) => {
-  const { t, lang } = useI18n();
-  const now = useClock();
-  const history = useUsageHistory();
+}> = ({ widgetId, usage, history, settings, statuses, onOpenUsage, onOpenApps }) => {
+  const { t } = useI18n();
 
   if (widgetId === 'cpu') {
     const pct = usage ? Math.round(usage.cpu.percent) : 0;
@@ -225,33 +285,6 @@ const WidgetCard: React.FC<{
     );
   }
 
-  if (widgetId === 'clock') {
-    const timeStr = new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(now);
-    const dateStr = new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-US', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'short',
-    }).format(now);
-    return (
-      <div className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px]">
-        <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-white/65">
-          <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
-          {t('widget.clock')}
-        </div>
-        <div className="mt-2">
-          <div className="text-[30px] leading-none font-semibold tracking-tight text-white tabular-nums">
-            {timeStr}
-          </div>
-          <div className="mt-1.5 text-[12.5px] text-white/55 capitalize">{dateStr}</div>
-        </div>
-      </div>
-    );
-  }
-
   // apps-status
   const upCount = statuses.filter((s) => s.status === 'up').length;
   const totalCount = statuses.length;
@@ -291,10 +324,11 @@ export const DesktopView: React.FC<{
   user: User;
   settings: Settings;
   hasActiveWindow: boolean;
-}> = ({ user, settings, hasActiveWindow }) => {
+}> = React.memo(({ user, settings, hasActiveWindow }) => {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const usage = useLiveUsage();
+  const openUsage = useCallback((tab: UsageTab) => navigate(`/live-usage?tab=${tab}`), [navigate]);
+  const openApps = useCallback(() => navigate('/apps'), [navigate]);
 
   const { data: apps = [] } = useQuery({
     queryKey: ['apps'],
@@ -317,10 +351,14 @@ export const DesktopView: React.FC<{
   const [category, setCategory] = useState<string | null>(null);
   // A category that no longer exists falls back to the full list.
   const activeGroup = groups.find((g) => g.key === category);
-  const shownApps = activeGroup ? apps.filter((app) => activeGroup.apps.includes(app)) : apps;
-  const pills = groups.some((g) => g.label && g.key !== 'other')
-    ? [{ key: null, label: t('common.all') }, ...groups.map((g) => ({ key: g.key, label: g.label }))]
-    : [];
+  const shownApps = activeGroup ? activeGroup.apps : apps;
+  const pills = useMemo(
+    () =>
+      groups.some((g) => g.label && g.key !== 'other')
+        ? [{ key: null, label: t('common.all') }, ...groups.map((g) => ({ key: g.key, label: g.label }))]
+        : [],
+    [groups, t],
+  );
 
   const activeWidgets = settings.widgets.slice(0, 4);
   const iconPx = ICON_PX[settings.appIconSize] ?? ICON_PX.medium;
@@ -329,8 +367,8 @@ export const DesktopView: React.FC<{
   return (
     <main
       aria-hidden={hasActiveWindow}
-      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-all duration-300 ${
-        hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
+      className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-[transform,opacity] duration-300 ${
+        hasActiveWindow ? 'scale-[0.97] opacity-0 pointer-events-none select-none' : 'opacity-100'
       }`}
     >
       <HomeHeader user={user} statuses={appStatuses} />
@@ -344,17 +382,24 @@ export const DesktopView: React.FC<{
           aria-label="Widgets"
           className="mt-8 w-full max-w-[920px] grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
         >
-          {activeWidgets.map((wid) => (
-            <WidgetCard
-              key={wid}
-              widgetId={wid}
-              usage={usage}
-              settings={settings}
-              statuses={appStatuses}
-              onOpenUsage={(tab) => navigate(`/live-usage?tab=${tab}`)}
-              onOpenApps={() => navigate('/apps')}
-            />
-          ))}
+          {activeWidgets.map((wid) =>
+            wid === 'clock' ? (
+              <ClockWidget key={wid} />
+            ) : wid === 'cpu' || wid === 'memory' || wid === 'storage' || wid === 'network' ? (
+              <UsageWidget key={wid} widgetId={wid} settings={settings} onOpenUsage={openUsage} />
+            ) : (
+              <WidgetCard
+                key={wid}
+                widgetId={wid}
+                usage={null}
+                history={NO_HISTORY}
+                settings={settings}
+                statuses={appStatuses}
+                onOpenUsage={openUsage}
+                onOpenApps={openApps}
+              />
+            ),
+          )}
         </motion.section>
       )}
 
@@ -413,16 +458,13 @@ export const DesktopView: React.FC<{
                 const down = app.healthCheck && statusMap.get(app.id)?.status === 'down';
 
                 return (
-                  <motion.a
+                  <a
                     key={app.id}
                     href={app.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    whileHover={{ scale: 1.05, y: -2 }}
-                    whileTap={{ scale: 0.96 }}
-                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                     title={[app.name, app.description, down && t('desktop.statusDown')].filter(Boolean).join(' — ')}
-                    className="group flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl"
+                    className="group flex flex-col items-center rounded-2xl transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
                     <div className="relative">
                       <AppIconView
@@ -447,7 +489,7 @@ export const DesktopView: React.FC<{
                       className={`mt-2 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
                       {app.name}
                     </span>
-                  </motion.a>
+                  </a>
                 );
               })}
             </div>
@@ -456,4 +498,4 @@ export const DesktopView: React.FC<{
       </motion.section>
     </main>
   );
-};
+});

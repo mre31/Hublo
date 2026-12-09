@@ -58,6 +58,8 @@ export const LiveUsageDialog: React.FC = () => {
     queryFn: api.dockerStats,
     refetchInterval: 2500,
     retry: false,
+    // Storage and network tabs show no per-container list.
+    enabled: activeTab !== 'storage' && activeTab !== 'network',
   });
 
   const dockerUnavailable =

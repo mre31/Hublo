@@ -46,16 +46,31 @@ export function formatTemp(c: number | null, unit: 'c' | 'f'): string {
   return `${Math.round(c)}°C`;
 }
 
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+
+/** Intl.DateTimeFormat is expensive to construct; reuse one per locale + options. */
+export function dateTimeFormat(lang: 'tr' | 'en', opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${lang}|${JSON.stringify(opts)}`;
+  let f = dtfCache.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-US', opts);
+    dtfCache.set(key, f);
+  }
+  return f;
+}
+
+const DATE_OPTS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
 export function formatDate(iso: string, lang: 'tr' | 'en'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-US', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
+  return dateTimeFormat(lang, DATE_OPTS).format(d);
 }
 
 export function hexToRgb(hex: string): [number, number, number] {

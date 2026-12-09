@@ -5,7 +5,7 @@ import { getWallpaperFallbackGradient } from '../../lib/format';
 export const WallpaperBackdrop: React.FC<{
   wallpaper?: Wallpaper | null;
   dimmed?: boolean;
-}> = ({ wallpaper, dimmed = false }) => {
+}> = React.memo(({ wallpaper, dimmed = false }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -17,23 +17,35 @@ export const WallpaperBackdrop: React.FC<{
   return (
     <div className="fixed inset-0 z-0 overflow-hidden select-none pointer-events-none">
       <div
-        className="absolute inset-0 transition-all duration-700"
+        className="absolute inset-0"
         style={{ background: fallbackGradient }}
       />
       {wallpaper?.url && !imgFailed && (
-        <img
-          src={wallpaper.url}
-          alt=""
-          onError={() => setImgFailed(true)}
-          className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ${
-            dimmed ? 'scale-[1.03] blur-[10px] brightness-[0.65]' : 'scale-100 blur-0 brightness-100'
-          }`}
-        />
+        <>
+          <img
+            src={wallpaper.url}
+            alt=""
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          {/* Pre-blurred copy faded in by opacity only: animating filter: blur()
+              on a full-screen image re-rasterises it on every frame. */}
+          <img
+            src={wallpaper.url}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className={`absolute inset-0 h-full w-full object-cover scale-[1.06] blur-[10px] brightness-[0.65] transition-opacity duration-300 will-change-[opacity] ${
+              dimmed ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        </>
       )}
       {/* Subtle atmospheric glow for fallback when photo hasn't loaded */}
       {(!wallpaper?.url || imgFailed) && (
         <div
-          className={`absolute inset-0 transition-all duration-500 ${dimmed ? 'brightness-75' : ''}`}
+          className={`absolute inset-0 transition-opacity duration-300 ${dimmed ? 'opacity-60' : ''}`}
           style={{
             background:
               'radial-gradient(circle at 22% 18%, rgba(var(--accent-rgb), 0.24), transparent 52%), radial-gradient(circle at 80% 75%, rgba(255,255,255,0.06), transparent 45%)',
@@ -48,4 +60,4 @@ export const WallpaperBackdrop: React.FC<{
       />
     </div>
   );
-};
+});

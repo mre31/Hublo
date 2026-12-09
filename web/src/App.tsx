@@ -145,12 +145,12 @@ export const App: React.FC = () => {
     handleAuthSuccess(nextUser);
   };
 
-  const handleLoggedOut = () => {
+  const handleLoggedOut = useCallback(() => {
     qc.clear();
     qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, setupCodeRequired: false, wallpaper: prev?.wallpaper ?? null }));
     qc.invalidateQueries({ queryKey: ['wallpapers'] });
     navigate('/', { replace: true });
-  };
+  }, [qc, navigate]);
 
   const hasActiveWindow = location.pathname !== '/';
 
@@ -198,7 +198,7 @@ export const App: React.FC = () => {
               <DesktopView user={user} settings={settings} hasActiveWindow={hasActiveWindow} />
 
               {/* Route-driven Floating Windows & Dialogs */}
-              <AnimatePresence mode="wait">
+              <AnimatePresence>
                 <Routes location={location} key={location.pathname.split('/')[1] || 'home'}>
                   <Route path="/" element={null} />
                   <Route path="/files/*" element={<FilesWindow />} />

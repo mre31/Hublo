@@ -86,7 +86,12 @@ export const Dock: React.FC = () => {
       aria-label="Dock"
       aria-hidden={hidden}
       initial={false}
-      animate={{ y: hidden ? 140 : 0, opacity: hidden ? 0 : 1 }}
+      animate={
+        // Hidden dock leaves the compositor entirely instead of keeping its blur layer alive offscreen.
+        hidden
+          ? { y: 140, opacity: 0, transitionEnd: { visibility: 'hidden' } }
+          : { y: 0, opacity: 1, visibility: 'visible' }
+      }
       transition={{ type: 'spring', stiffness: 380, damping: 36 }}
       onMouseLeave={() => windowOpen && setPeeking(false)}
       className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] ${hidden ? 'pointer-events-none' : ''}`}

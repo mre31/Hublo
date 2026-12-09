@@ -213,7 +213,7 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className={`fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/45 backdrop-blur-md ${
+      className={`fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/55 ${
         isPresent ? '' : 'pointer-events-none'
       }`}
       role="dialog"

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -12,15 +12,20 @@ export const WindowFrame: React.FC<{
 }> = ({ onClose, children, className = '', ariaLabel }) => {
   const { t } = useI18n();
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <div
@@ -39,7 +44,7 @@ export const WindowFrame: React.FC<{
         initial={{ opacity: 0, y: 26, scale: 0.965 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         className={`hublo-window pointer-events-auto relative flex flex-col w-full h-[100dvh] md:w-[92vw] md:max-w-[1400px] md:h-[calc(100dvh-52px)] rounded-t-[28px] md:rounded-t-[38px] md:rounded-b-none border-b-0 overflow-hidden ${className}`}
       >
         <button
@@ -72,20 +77,25 @@ export const DialogFrame: React.FC<{
 }) => {
   const { t } = useI18n();
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div
-      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md`}
+      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/55`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
@@ -95,7 +105,7 @@ export const DialogFrame: React.FC<{
         initial={{ opacity: 0, scale: 0.95, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
         className={`hublo-dialog w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
       >
@@ -110,7 +120,7 @@ export const DialogFrame: React.FC<{
         onClick={onClose}
         title={t('common.close')}
         aria-label={t('common.close')}
-        className="mt-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.14] hover:bg-white/[0.24] text-white/85 hover:text-white backdrop-blur-xl border border-white/10 transition-colors cursor-pointer shadow-lg"
+        className="mt-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.14] hover:bg-white/[0.24] text-white/85 hover:text-white border border-white/10 transition-colors cursor-pointer shadow-lg"
       >
         <X className="h-4 w-4" strokeWidth={2.2} />
       </motion.button>

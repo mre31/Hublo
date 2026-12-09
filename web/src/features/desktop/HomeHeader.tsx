@@ -1,18 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AppStatus, User } from '../../api/types';
 import { useI18n } from '../../i18n';
-import { greetingKey } from '../../lib/format';
+import { dateTimeFormat, greetingKey } from '../../lib/format';
+import { useMinuteClock } from '../../hooks/useMinuteClock';
 
-export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ user, statuses }) => {
+export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = React.memo(({ user, statuses }) => {
   const { t, lang } = useI18n();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  const now = useMinuteClock();
 
   const { data: containers, isError: dockerError } = useQuery({
     queryKey: ['docker-containers'],
@@ -22,8 +19,8 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ us
   });
 
   const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
-  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', weekday: 'long' }).format(now);
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  const date = dateTimeFormat(lang, { day: 'numeric', month: 'long', weekday: 'long' }).format(now);
+  const time = dateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
 
   const summary: string[] = [];
   if (containers && !dockerError) {
@@ -69,4 +66,4 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[] }> = ({ us
       </motion.header>
     </>
   );
-};
+});

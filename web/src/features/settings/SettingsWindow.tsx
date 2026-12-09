@@ -46,6 +46,32 @@ type SettingsRowDef = {
   onClick?: () => void;
 };
 
+/** Own subscription to the 2 s usage stream, so a tick repaints only this card. */
+const SidebarStorageCard: React.FC = () => {
+  const { t } = useI18n();
+  const usage = useLiveUsage();
+  const storageUsed = usage?.storage.used ?? 0;
+  const storageTotal = usage?.storage.total ?? 1;
+  const storagePct = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
+  return (
+    <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2 text-[14px]">
+        <span className="text-[var(--text-2)]">{t('settings.storage')}</span>
+        <span className="tabular-nums">
+          <span className="font-semibold text-white">{formatBytesCompact(storageUsed)}</span>
+          <span className="text-[var(--text-2)]"> / {formatBytesCompact(storageTotal)}</span>
+        </span>
+      </div>
+      <div className="mt-3.5 h-2 w-full rounded-full bg-white/10 overflow-hidden">
+        <div
+          className="h-full w-full origin-left rounded-full bg-white/90 transition-transform duration-500"
+          style={{ transform: `scaleX(${Math.max(3, storagePct) / 100})` }}
+        />
+      </div>
+    </div>
+  );
+};
+
 export const SettingsWindow: React.FC<{
   user: User;
   settings: Settings;
@@ -57,8 +83,6 @@ export const SettingsWindow: React.FC<{
   const qc = useQueryClient();
   const { t, lang } = useI18n();
   const { pushToast } = useToast();
-  const usage = useLiveUsage();
-
   const [tab, setTab] = useState<SettingsTab>('all');
   const [search, setSearch] = useState('');
   const [editingDevice, setEditingDevice] = useState(false);
@@ -139,10 +163,6 @@ export const SettingsWindow: React.FC<{
   const deviceName = systemInfo?.deviceName || `${user.displayName}'s Hublo`;
   const [firstWord, ...restWords] = deviceName.split(' ');
   const restDeviceName = restWords.join(' ');
-
-  const storageUsed = usage?.storage.used ?? 0;
-  const storageTotal = usage?.storage.total ?? 1;
-  const storagePct = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
 
   const rows: SettingsRowDef[] = useMemo(
     () => [
@@ -543,22 +563,7 @@ export const SettingsWindow: React.FC<{
               </button>
             </div>
 
-            {/* Storage Card */}
-            <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-5">
-              <div className="flex items-baseline justify-between gap-2 text-[14px]">
-                <span className="text-[var(--text-2)]">{t('settings.storage')}</span>
-                <span className="tabular-nums">
-                  <span className="font-semibold text-white">{formatBytesCompact(storageUsed)}</span>
-                  <span className="text-[var(--text-2)]"> / {formatBytesCompact(storageTotal)}</span>
-                </span>
-              </div>
-              <div className="mt-3.5 h-2 w-full rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-white/90 transition-all duration-500"
-                  style={{ width: `${Math.max(3, storagePct)}%` }}
-                />
-              </div>
-            </div>
+            <SidebarStorageCard />
           </aside>
 
           {/* RIGHT SETTINGS COLUMN */}

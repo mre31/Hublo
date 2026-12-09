@@ -17,17 +17,31 @@ export const ContainerLogsDrawer: React.FC<{
 
   useEffect(() => {
     setLines([]);
+    // A chatty container can send hundreds of lines a second: collect them and
+    // commit at most once per frame.
+    let pending: string[] = [];
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      const batch = pending;
+      pending = [];
+      setLines((prev) => {
+        const next = prev.concat(batch);
+        return next.length > 1000 ? next.slice(-1000) : next;
+      });
+    };
     const unsub = subscribeContainerLogs(
       containerId,
       (line) => {
-        setLines((prev) => {
-          const next = [...prev, line];
-          return next.length > 1000 ? next.slice(-1000) : next;
-        });
+        pending.push(line);
+        if (!frame) frame = requestAnimationFrame(flush);
       },
       setConnected,
     );
-    return unsub;
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      unsub();
+    };
   }, [containerId]);
 
   useEffect(() => {
