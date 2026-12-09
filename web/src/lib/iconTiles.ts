@@ -29,3 +29,30 @@ export function iconTileBackground(slug: string): string {
   const [from, to] = TILES[slug.trim().toLowerCase()] ?? DARK;
   return `linear-gradient(160deg, ${from}, ${to})`;
 }
+
+/**
+ * Whether an image brings its own square background: a ring just inside its edges is then
+ * opaque all the way round. Any other logo shape leaves a see-through gap somewhere on it.
+ */
+export function isFullTile(img: HTMLImageElement): boolean {
+  const size = 40;
+  const near = 4;
+  const far = size - 1 - near;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(img, 0, 0, size, size);
+  let pixels: Uint8ClampedArray;
+  try {
+    pixels = ctx.getImageData(0, 0, size, size).data;
+  } catch {
+    // Another site's image without CORS cannot be read; treat it as a logo.
+    return false;
+  }
+  const opaque = (x: number, y: number) => pixels[(y * size + x) * 4 + 3] > 200;
+  for (let i = near; i <= far; i++) {
+    if (!opaque(i, near) || !opaque(i, far) || !opaque(near, i) || !opaque(far, i)) return false;
+  }
+  return true;
+}

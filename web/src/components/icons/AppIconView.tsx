@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppIcon } from '../../api/types';
 import { dashboardIconUrl } from '../../lib/format';
-import { iconTileBackground } from '../../lib/iconTiles';
+import { iconTileBackground, isFullTile } from '../../lib/iconTiles';
 
 const PALETTES = [
   ['#3b82f6', '#1d4ed8'],
@@ -23,13 +23,17 @@ function paletteForName(name: string): [string, string] {
   return [a, b];
 }
 
+// Remembered per image so that a redrawn icon does not blink.
+const tileCache = new Map<string, boolean>();
+
 export const AppIconView: React.FC<{
   icon: AppIcon;
   name: string;
   size?: number;
   className?: string;
 }> = ({ icon, name, size = 64, className = '' }) => {
-  const [stage, setStage] = useState<'primary' | 'png' | 'fallback'>('primary');
+  const [stage, setStage] = useState<'primary' | 'retry' | 'fallback'>('primary');
+  const [measured, setMeasured] = useState<{ src: string; tile: boolean } | null>(null);
 
   useEffect(() => {
     setStage('primary');
@@ -48,15 +52,16 @@ export const AppIconView: React.FC<{
           .toUpperCase() || '?';
 
   let src: string | null = null;
+  const own = icon.kind === 'url' || icon.kind === 'upload';
   if (icon.kind === 'dashboard' && icon.value.trim()) {
-    if (stage === 'primary') src = dashboardIconUrl(icon.value, 'svg');
-    else if (stage === 'png') src = dashboardIconUrl(icon.value, 'png');
-  } else if ((icon.kind === 'url' || icon.kind === 'upload') && icon.value.trim()) {
-    if (stage === 'primary') src = icon.value;
+    if (stage !== 'fallback') src = dashboardIconUrl(icon.value, stage === 'primary' ? 'svg' : 'png');
+  } else if (own && icon.value.trim()) {
+    if (stage !== 'fallback') src = icon.value;
   }
 
-  // The user's own images fill the whole square; bare logos sit on our background.
-  const fullBleed = icon.kind !== 'dashboard';
+  // The user's own square artwork fills the tile; bare logos sit on our background.
+  const tile = own && src ? (tileCache.get(src) ?? (measured?.src === src ? measured.tile : null)) : false;
+  const slug = own ? name.trim().replace(/\s+/g, '-') : icon.value;
 
   if (src && stage !== 'fallback') {
     return (
@@ -65,23 +70,28 @@ export const AppIconView: React.FC<{
           width: size,
           height: size,
           borderRadius: radius,
-          background: fullBleed ? '#16181d' : iconTileBackground(icon.value),
+          background: tile ? '#16181d' : iconTileBackground(slug),
         }}
         className={`relative flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
       >
         <img
+          key={stage}
+          // Needed to read the pixels; the retry drops it for sites that refuse.
+          crossOrigin={own && stage === 'primary' ? 'anonymous' : undefined}
           src={src}
           referrerPolicy="no-referrer"
           alt={name}
           draggable={false}
-          className={`select-none ${fullBleed ? 'h-full w-full object-cover' : 'h-[68%] w-[68%] object-contain'}`}
-          onError={() => {
-            if (icon.kind === 'dashboard' && stage === 'primary') {
-              setStage('png');
-            } else {
-              setStage('fallback');
-            }
+          className={`select-none ${tile ? 'h-full w-full object-cover' : 'h-[68%] w-[68%] object-contain'} ${
+            tile === null ? 'opacity-0' : ''
+          }`}
+          onLoad={(e) => {
+            if (!own) return;
+            const result = isFullTile(e.currentTarget);
+            tileCache.set(src, result);
+            setMeasured({ src, tile: result });
           }}
+          onError={() => setStage(stage === 'primary' ? 'retry' : 'fallback')}
         />
       </div>
     );
