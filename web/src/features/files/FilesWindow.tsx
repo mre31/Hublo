@@ -61,9 +61,13 @@ type ClipboardState = {
 type RubberBand = {
   startX: number;
   startY: number;
-  currentX: number;
-  currentY: number;
+  /** Item boxes in content coordinates, measured once when the drag starts. */
+  items: { path: string; left: number; top: number; right: number; bottom: number }[];
+  selected: Set<string>;
+  frame: number;
 };
+
+const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 function parseRoute(splat?: string): { view: SpecialView; path: string } {
   const clean = (splat || '').replace(/^\/+|\/+$/g, '');
@@ -148,7 +152,20 @@ export const FilesWindow: React.FC = () => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [rubberBand, setRubberBand] = useState<RubberBand | null>(null);
+  const [rubberActive, setRubberActive] = useState(false);
+  const rubberRef = useRef<RubberBand | null>(null);
+  const rubberBoxRef = useRef<HTMLDivElement>(null);
+  // Search hits the server with a recursive walk: wait until typing pauses.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setDebouncedSearch('');
+      return;
+    }
+    const id = setTimeout(() => setDebouncedSearch(q), 250);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -163,13 +180,13 @@ export const FilesWindow: React.FC = () => {
   const { data: dirListing, isLoading: loadingDir } = useQuery({
     queryKey: ['file-list', currentPath, showHidden],
     queryFn: () => api.fileList(currentPath, showHidden),
-    enabled: view === 'dir' && !searchQuery.trim(),
+    enabled: view === 'dir' && !debouncedSearch,
   });
 
   const { data: searchResults = [], isLoading: loadingSearch } = useQuery({
-    queryKey: ['file-search', currentPath, searchQuery],
-    queryFn: () => api.fileSearch(searchQuery.trim(), currentPath.split('/').slice(0, 2).join('/') || '/home'),
-    enabled: view === 'dir' && searchQuery.trim().length > 0,
+    queryKey: ['file-search', currentPath, debouncedSearch],
+    queryFn: () => api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home'),
+    enabled: view === 'dir' && debouncedSearch.length > 0,
   });
 
   const { data: recents = [], isLoading: loadingRecents } = useQuery({
@@ -205,9 +222,9 @@ export const FilesWindow: React.FC = () => {
   // Raw entries for current view
   const rawEntries: FileEntry[] = useMemo(() => {
     if (view === 'recents') return recents;
-    if (searchQuery.trim()) return searchResults;
+    if (debouncedSearch) return searchResults;
     return dirListing?.entries ?? [];
-  }, [view, recents, searchQuery, searchResults, dirListing]);
+  }, [view, recents, debouncedSearch, searchResults, dirListing]);
 
   // Sorted entries
   const entries = useMemo(() => {
@@ -218,11 +235,11 @@ export const FilesWindow: React.FC = () => {
       }
       let cmp = 0;
       if (sortKey === 'name') {
-        cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        cmp = NAME_COLLATOR.compare(a.name, b.name);
       } else if (sortKey === 'size') {
         cmp = a.size - b.size;
       } else if (sortKey === 'modified') {
-        cmp = new Date(a.modified).getTime() - new Date(b.modified).getTime();
+        cmp = Date.parse(a.modified) - Date.parse(b.modified);
       } else if (sortKey === 'kind') {
         const ka = a.kind === 'dir' ? '0-dir' : `1-${getExtension(a.name)}`;
         const kb = b.kind === 'dir' ? '0-dir' : `1-${getExtension(b.name)}`;
@@ -295,49 +312,86 @@ export const FilesWindow: React.FC = () => {
 
     setSelectedPaths(new Set());
     const rect = container.getBoundingClientRect();
-    const startX = e.clientX - rect.left + container.scrollLeft;
-    const startY = e.clientY - rect.top + container.scrollTop;
-    setRubberBand({ startX, startY, currentX: startX, currentY: startY });
+    const toContent = (r: DOMRect) => ({
+      left: r.left - rect.left + container.scrollLeft,
+      top: r.top - rect.top + container.scrollTop,
+      right: r.right - rect.left + container.scrollLeft,
+      bottom: r.bottom - rect.top + container.scrollTop,
+    });
+    const items = [...itemRefs.current.entries()].map(([path, el]) => ({
+      path,
+      ...toContent(el.getBoundingClientRect()),
+    }));
+    rubberRef.current = {
+      startX: e.clientX - rect.left + container.scrollLeft,
+      startY: e.clientY - rect.top + container.scrollTop,
+      items,
+      selected: new Set(),
+      frame: 0,
+    };
+    setRubberActive(true);
   };
 
+  // Moves are applied once per frame straight to the DOM; React only hears about
+  // it when the set of selected items actually changes.
   useEffect(() => {
-    if (!rubberBand) return;
+    if (!rubberActive) return;
     const container = contentRef.current;
     if (!container) return;
+    let lastX = 0;
+    let lastY = 0;
 
-    const onMove = (e: MouseEvent) => {
+    const apply = () => {
+      const rb = rubberRef.current;
+      const box = rubberBoxRef.current;
+      if (!rb) return;
+      rb.frame = 0;
       const rect = container.getBoundingClientRect();
-      const currentX = e.clientX - rect.left + container.scrollLeft;
-      const currentY = e.clientY - rect.top + container.scrollTop;
-      setRubberBand((prev) => (prev ? { ...prev, currentX, currentY } : null));
-
-      const left = Math.min(rubberBand.startX, currentX);
-      const right = Math.max(rubberBand.startX, currentX);
-      const top = Math.min(rubberBand.startY, currentY);
-      const bottom = Math.max(rubberBand.startY, currentY);
-
-      const selected = new Set<string>();
-      for (const [p, el] of itemRefs.current.entries()) {
-        const ir = el.getBoundingClientRect();
-        const il = ir.left - rect.left + container.scrollLeft;
-        const it = ir.top - rect.top + container.scrollTop;
-        const iright = il + ir.width;
-        const ibottom = it + ir.height;
-        if (il < right && iright > left && it < bottom && ibottom > top) {
-          selected.add(p);
-        }
+      const currentX = lastX - rect.left + container.scrollLeft;
+      const currentY = lastY - rect.top + container.scrollTop;
+      const left = Math.min(rb.startX, currentX);
+      const right = Math.max(rb.startX, currentX);
+      const top = Math.min(rb.startY, currentY);
+      const bottom = Math.max(rb.startY, currentY);
+      if (box) {
+        box.style.display = 'block';
+        box.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        box.style.width = `${right - left}px`;
+        box.style.height = `${bottom - top}px`;
       }
-      setSelectedPaths(selected);
+      const selected = new Set<string>();
+      for (const it of rb.items) {
+        if (it.left < right && it.right > left && it.top < bottom && it.bottom > top) selected.add(it.path);
+      }
+      const changed =
+        selected.size !== rb.selected.size || [...selected].some((p) => !rb.selected.has(p));
+      if (changed) {
+        rb.selected = selected;
+        setSelectedPaths(selected);
+      }
     };
 
-    const onUp = () => setRubberBand(null);
+    const onMove = (e: MouseEvent) => {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      const rb = rubberRef.current;
+      if (rb && !rb.frame) rb.frame = requestAnimationFrame(apply);
+    };
+    const onUp = () => {
+      const rb = rubberRef.current;
+      if (rb?.frame) cancelAnimationFrame(rb.frame);
+      rubberRef.current = null;
+      setRubberActive(false);
+    };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      const rb = rubberRef.current;
+      if (rb?.frame) cancelAnimationFrame(rb.frame);
     };
-  }, [rubberBand]);
+  }, [rubberActive]);
 
   // Actions
   const handleCreateFolder = async (e: React.FormEvent) => {
@@ -502,7 +556,9 @@ export const FilesWindow: React.FC = () => {
   const networkLocs = locations.filter((l) => l.kind === 'network');
   const externalLocs = locations.filter((l) => l.kind === 'external');
 
-  const isLoading = loadingDir || loadingSearch || loadingRecents || loadingTrash;
+  // Only the query behind the visible view may show the loading state.
+  const isLoading =
+    view === 'trash' ? loadingTrash : view === 'recents' ? loadingRecents : debouncedSearch ? loadingSearch : loadingDir;
 
   const sidebarContent = (
     <div className="flex flex-col h-full select-none">
@@ -981,15 +1037,11 @@ export const FilesWindow: React.FC = () => {
             className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 pb-28 sm:pb-28 select-none"
           >
             {/* Rubber-band selection box */}
-            {rubberBand && (
+            {rubberActive && (
               <div
-                className="pointer-events-none absolute z-20 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)]"
-                style={{
-                  left: Math.min(rubberBand.startX, rubberBand.currentX),
-                  top: Math.min(rubberBand.startY, rubberBand.currentY),
-                  width: Math.abs(rubberBand.currentX - rubberBand.startX),
-                  height: Math.abs(rubberBand.currentY - rubberBand.startY),
-                }}
+                ref={rubberBoxRef}
+                className="pointer-events-none absolute left-0 top-0 z-20 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] will-change-transform"
+                style={{ display: 'none' }}
               />
             )}
 
@@ -1092,7 +1144,7 @@ export const FilesWindow: React.FC = () => {
                         }
                         setContextMenu({ x: e.clientX, y: e.clientY, entry });
                       }}
-                      className={`group flex flex-col items-center rounded-2xl p-2.5 transition-all cursor-pointer ${
+                      className={`group flex flex-col items-center rounded-2xl p-2.5 transition-colors cursor-pointer ${
                         selected
                           ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]'
                           : 'hover:bg-white/[0.05]'
@@ -1107,6 +1159,8 @@ export const FilesWindow: React.FC = () => {
                             <img
                               src={thumbUrl}
                               alt={entry.name}
+                              loading="lazy"
+                              decoding="async"
                               draggable={false}
                               className="h-full w-full object-cover"
                             />

@@ -7,7 +7,7 @@ use axum::{
     Extension, Json, Router,
     extract::{
         Path, State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
+        ws::{CloseFrame, Message, WebSocket, close_code},
     },
     http::StatusCode,
     response::Response,
@@ -415,9 +415,23 @@ async fn logs(
         .map_err(docker_error)?;
     let tail = query.tail.unwrap_or(200).min(MAX_LOG_TAIL).to_string();
     Ok(session.upgrade(state, ws, move |mut socket| async move {
-        stream_logs(&mut socket, docker, id, tail).await;
+        stream_logs(&mut socket, docker.clone(), id.clone(), tail).await;
+        // The follow stream of a stopped container ends at once. A normal close tells the
+        // browser not to reconnect and replay the same tail every second; a running one
+        // (e.g. restarted) gets a bare close so the browser attaches again.
+        let running = docker
+            .inspect_container(&id, None)
+            .await
+            .ok()
+            .and_then(|c| c.state)
+            .and_then(|state| state.running)
+            .unwrap_or(false);
+        let frame = (!running).then(|| CloseFrame {
+            code: close_code::NORMAL,
+            reason: "eof".into(),
+        });
         let _ =
-            tokio::time::timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;
+            tokio::time::timeout(Duration::from_secs(1), socket.send(Message::Close(frame))).await;
     }))
 }
 

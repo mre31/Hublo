@@ -83,7 +83,7 @@ const SortableAppTile: React.FC<{
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex flex-col items-center rounded-[22px] p-4 border transition-all ${
+      className={`group relative flex flex-col items-center rounded-[22px] p-4 border transition-[background-color,border-color,box-shadow,scale] ${
         isDragging
           ? 'bg-white/[0.12] border-[var(--accent)] shadow-2xl scale-105'
           : 'bg-white/[0.03] hover:bg-white/[0.06] border-[var(--border)]'

@@ -131,7 +131,7 @@ type FileEntry = {
   modified: string
   mime: string | null               // guessed from extension
   hasThumbnail: boolean             // true for images/videos the server can thumbnail
-  childCount: number | null         // dirs only, may be null if unreadable
+  childCount: number | null         // dirs only; null in list/search/recent results (not counted there) or if unreadable
 }
 
 type TrashItem = { id: string; name: string; originalPath: string; kind: "dir" | "file"; size: number; deletedAt: string }

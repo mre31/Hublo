@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
+import { AnimatePresence, m, useIsPresent } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Play, RotateCw, Search, Square } from 'lucide-react';
@@ -103,7 +103,6 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     queryKey: ['docker-containers'],
     queryFn: api.dockerContainers,
     retry: false,
-    refetchOnMount: 'always',
   });
 
   useEffect(() => {
@@ -208,12 +207,12 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   return createPortal(
-    <motion.div
+    <m.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className={`fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/45 backdrop-blur-md ${
+      className={`fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12dvh] bg-black/55 ${
         isPresent ? '' : 'pointer-events-none'
       }`}
       role="dialog"
@@ -222,7 +221,7 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       onClick={onClose}
     >
       {/* Same movement as the Files window. */}
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 26, scale: 0.965 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -298,8 +297,8 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </button>
           ))}
         </div>
-      </motion.div>
-    </motion.div>,
+      </m.div>
+    </m.div>,
     document.body,
   );
 };

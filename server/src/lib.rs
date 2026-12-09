@@ -29,7 +29,10 @@ use services::usage::{Sampler, Usage};
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex as AsyncMutex, RwLock, Semaphore, watch};
 use tower_http::{
-    compression::{CompressionLayer, Predicate, predicate::DefaultPredicate},
+    compression::{
+        CompressionLayer, Predicate,
+        predicate::{DefaultPredicate, NotForContentType},
+    },
     trace::TraceLayer,
 };
 use tracing_subscriber::{EnvFilter, fmt::MakeWriter, util::SubscriberInitExt};
@@ -189,14 +192,22 @@ pub fn router(state: AppState) -> Router {
         .layer(
             CompressionLayer::new()
                 .gzip(true)
-                .compress_when(DefaultPredicate::new().and(
-                    |_: StatusCode,
-                     _: axum::http::Version,
-                     headers: &axum::http::HeaderMap,
-                     _: &axum::http::Extensions| {
-                        !headers.contains_key(header::ACCEPT_RANGES)
-                    },
-                )),
+                .br(true)
+                // woff2 is already brotli inside; compressing it again only burns CPU.
+                .compress_when(
+                    DefaultPredicate::new()
+                        .and(NotForContentType::const_new("font/"))
+                        .and(NotForContentType::const_new("video/"))
+                        .and(NotForContentType::const_new("application/zip"))
+                        .and(
+                            |_: StatusCode,
+                             _: axum::http::Version,
+                             headers: &axum::http::HeaderMap,
+                             _: &axum::http::Extensions| {
+                                !headers.contains_key(header::ACCEPT_RANGES)
+                            },
+                        ),
+                ),
         )
         .layer(TraceLayer::new_for_http().make_span_with(
             |request: &Request| tracing::debug_span!("http", method = %request.method()),
@@ -244,6 +255,9 @@ async fn frontend(State(_state): State<AppState>, request: Request) -> Response 
     }
     let asset = if let Some(bytes) = frontend_asset(path).await {
         Some((path, bytes))
+    } else if path.starts_with("assets/") {
+        // A chunk from an older build must not come back as index.html with status 200.
+        return api_missing().into_response();
     } else {
         frontend_asset("index.html")
             .await
@@ -251,12 +265,25 @@ async fn frontend(State(_state): State<AppState>, request: Request) -> Response 
     };
     match asset {
         Some((name, bytes)) => (
-            [(
-                header::CONTENT_TYPE,
-                mime_guess::from_path(name)
-                    .first_or_octet_stream()
+            [
+                (
+                    header::CONTENT_TYPE,
+                    mime_guess::from_path(name)
+                        .first_or_octet_stream()
+                        .to_string(),
+                ),
+                (
+                    header::CACHE_CONTROL,
+                    if name.starts_with("assets/") {
+                        // Vite puts a content hash in every file name under assets/.
+                        "public, max-age=31536000, immutable"
+                    } else {
+                        // index.html names the current hashes: always revalidate it.
+                        "no-cache"
+                    }
                     .to_string(),
-            )],
+                ),
+            ],
             Body::from(bytes),
         )
             .into_response(),

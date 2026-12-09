@@ -307,6 +307,16 @@ fn video_format(path: &FsPath) -> Option<&'static str> {
 }
 
 fn entry(node: &Node, path: &VirtualPath, video: bool) -> FileEntry {
+    entry_with(node, path, video, true)
+}
+
+/// Listings skip `childCount`: counting means reading every subdirectory, which is
+/// slow on large trees and network shares, and the list view does not show it.
+fn listed_entry(node: &Node, path: &VirtualPath, video: bool) -> FileEntry {
+    entry_with(node, path, video, false)
+}
+
+fn entry_with(node: &Node, path: &VirtualPath, video: bool, count_children: bool) -> FileEntry {
     let dir = node.metadata.is_dir();
     let name = path.name();
     let file = FsPath::new(name);
@@ -329,7 +339,7 @@ fn entry(node: &Node, path: &VirtualPath, video: bool) -> FileEntry {
         },
         has_thumbnail: !dir
             && (image_format(file).is_some() || (video && video_format(file).is_some())),
-        child_count: if dir {
+        child_count: if dir && count_children {
             node.children().ok().and_then(|mut entries| {
                 entries
                     .try_fold(0, |count, entry| {
@@ -362,7 +372,7 @@ async fn list(
             }
             let child = path.join(&name);
             if let Ok(node) = root.resolve(&child) {
-                entries.push(entry(&node, &child, video));
+                entries.push(listed_entry(&node, &child, video));
             }
         }
         entries.sort_by(|a, b| {
@@ -1489,7 +1499,7 @@ async fn search(
                     continue;
                 };
                 if name.to_lowercase().contains(&needle) {
-                    entries.push(entry(&node, &path, video));
+                    entries.push(listed_entry(&node, &path, video));
                     if entries.len() == limit {
                         break;
                     }
@@ -1525,7 +1535,7 @@ async fn recents(State(state): State<AppState>) -> Result<Json<Vec<FileEntry>>> 
                 let path = VirtualPath::parse(&value).ok()?;
                 let loc = locations.iter().find(|item| item.id == path.id)?;
                 let node = loc.open().ok()?.resolve(&path).ok()?;
-                Some(entry(&node, &path, video))
+                Some(listed_entry(&node, &path, video))
             })
             .collect();
         Ok(Json(items))

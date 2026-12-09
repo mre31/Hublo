@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Usage } from '../api/types';
-import { api, subscribeUsageStream } from '../api/client';
+import { subscribeUsageStream } from '../api/client';
 
 export const HISTORY_MS = 5 * 60 * 1000;
 
@@ -16,26 +16,34 @@ export const UsageProvider: React.FC<{ enabled: boolean; children: React.ReactNo
   const [usage, setUsage] = useState<Usage | null>(null);
   const [history, setHistory] = useState<UsageSample[]>([]);
 
+  // Only stream while the page is visible: a background tab gets nothing from a
+  // frame every two seconds. Hidden for a short while keeps the socket open.
+  const [visible, setVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = () => {
+      clearTimeout(timer);
+      if (document.hidden) timer = setTimeout(() => setVisible(false), 30_000);
+      else setVisible(true);
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onChange);
+    };
+  }, []);
+
   useEffect(() => {
     if (!enabled) {
       setUsage(null);
       setHistory([]);
       return;
     }
+    if (!visible) return;
     let mounted = true;
-    let streaming = false;
-    api
-      .systemUsage()
-      .then((u) => {
-        if (mounted && !streaming) setUsage(u);
-      })
-      .catch(() => {
-        // stream will populate
-      });
-
+    // The server pushes a snapshot as soon as the socket opens, so no separate GET.
     const unsub = subscribeUsageStream((next) => {
       if (!mounted) return;
-      streaming = true;
       setUsage(next);
       // Browser time, so that a server clock that jumps cannot distort the chart.
       const at = Date.now();
@@ -49,7 +57,7 @@ export const UsageProvider: React.FC<{ enabled: boolean; children: React.ReactNo
       mounted = false;
       unsub();
     };
-  }, [enabled]);
+  }, [enabled, visible]);
 
   return (
     <UsageContext.Provider value={usage}>

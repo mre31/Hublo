@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Lock, User as UserIcon } from 'lucide-react';
 import { api, demoInfo } from '../../api/client';
 import { ApiError, User, Wallpaper } from '../../api/types';
@@ -39,7 +39,7 @@ export const LoginScreen: React.FC<{
   return (
     <div className="relative min-h-dvh w-full flex items-center justify-center p-4">
       <WallpaperBackdrop wallpaper={wallpaper} dimmed />
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 300, damping: 28 }}
@@ -107,7 +107,7 @@ export const LoginScreen: React.FC<{
             {submitting ? t('auth.signingIn') : t('auth.signIn')}
           </button>
         </form>
-      </motion.div>
+      </m.div>
     </div>
   );
 };

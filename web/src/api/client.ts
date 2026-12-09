@@ -55,6 +55,11 @@ function sessionKey() {
   return localStorage.getItem(SESSION_STORAGE);
 }
 
+/** Without a stored key every authenticated call is a guaranteed 401. */
+export function hasSessionKey() {
+  return Boolean(sessionKey());
+}
+
 function clearSession(key: string | null, notify: boolean) {
   if (key !== sessionKey()) return;
   localStorage.removeItem(SESSION_STORAGE);
@@ -328,6 +333,8 @@ export function connectReconnectingWs(
     onClose?: () => void;
     onMessage: (ev: MessageEvent) => void;
     binaryType?: BinaryType;
+    /** Treat a normal (1000) close from the server as the end of the stream. */
+    endOnNormalClose?: boolean;
   },
 ): { close: () => void; send: (data: string) => void } {
   let closed = false;
@@ -346,8 +353,9 @@ export function connectReconnectingWs(
       handlers.onOpen?.();
     };
     ws.onmessage = handlers.onMessage;
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       handlers.onClose?.();
+      if (handlers.endOnNormalClose && ev.code === 1000) closed = true;
       if (!closed) {
         const wait = Math.min(8000, 800 * Math.pow(1.6, attempt++));
         timer = setTimeout(connect, wait);
@@ -401,6 +409,7 @@ export function subscribeContainerLogs(
     onOpen: () => onStatus?.(true),
     onClose: () => onStatus?.(false),
     onMessage: (ev) => onLine(String(ev.data)),
+    endOnNormalClose: true,
   });
   return () => conn.close();
 }
