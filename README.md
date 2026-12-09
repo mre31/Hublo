@@ -4,9 +4,13 @@ A web desktop for your home server. Hublo runs directly on the host as a systemd
 
 ![Hublo desktop (demo data)](docs/screenshot.jpg)
 
+| Files | Settings |
+|---|---|
+| ![Hublo file browser (demo data)](docs/files.jpg) | ![Hublo settings (demo data)](docs/settings.jpg) |
+
 ## Features
 
-- **Desktop** with wallpapers, CPU, memory, storage and network widgets, and your app grid
+- **Desktop** with wallpapers, CPU, memory, storage and network widgets, your app grid with category filters, and a Ctrl+K command palette
 - **Apps**: shortcuts with icons, categories, health checks and drag-and-drop ordering
 - **Docker**: start, stop and restart containers, follow logs, see per-container usage
 - **Files**: upload, preview, search, favorites, trash and thumbnails
@@ -15,7 +19,7 @@ A web desktop for your home server. Hublo runs directly on the host as a systemd
 - **Live Usage** for CPU, memory, storage, GPU and containers
 - **Settings** for account, appearance, language, accessibility and system logs
 
-Hublo is an early release (0.1) built for a single user.
+Hublo is an early release (0.2) built for a single user.
 
 ## Requirements
 
