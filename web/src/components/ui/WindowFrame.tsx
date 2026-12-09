@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { m } from 'framer-motion';
+import { m, useIsPresent } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
@@ -76,6 +76,7 @@ export const DialogFrame: React.FC<{
   zIndexClass = 'z-50',
 }) => {
   const { t } = useI18n();
+  const isPresent = useIsPresent();
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -93,9 +94,17 @@ export const DialogFrame: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // The backdrop must fade out with the dialog. When it was a plain div it stayed fully blurred
+  // for the whole exit animation and then vanished in a single frame, which read as a stutter.
   return createPortal(
-    <div
-      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md`}
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className={`fixed inset-0 ${zIndexClass} flex flex-col items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md ${
+        isPresent ? '' : 'pointer-events-none'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
@@ -107,7 +116,7 @@ export const DialogFrame: React.FC<{
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={{ type: 'spring', stiffness: 340, damping: 30 }}
         onClick={(e) => e.stopPropagation()}
-        className={`hublo-dialog w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
+        className={`hublo-dialog hublo-dialog-flat w-full ${maxWidthClass} max-h-[82dvh] overflow-hidden rounded-[28px] flex flex-col`}
       >
         {children}
       </m.div>
@@ -124,7 +133,7 @@ export const DialogFrame: React.FC<{
       >
         <X className="h-4 w-4" strokeWidth={2.2} />
       </m.button>
-    </div>,
+    </m.div>,
     document.body,
   );
 };
