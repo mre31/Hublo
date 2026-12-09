@@ -42,3 +42,8 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 tokio-tungstenite = "0.29"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

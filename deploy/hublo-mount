@@ -82,7 +82,7 @@ if [[ $kind == nfs ]]; then
 elif [[ -z $credentials ]]; then
     timeout --kill-after=3s 35s mount -t cifs -o uid=hublo,gid=hublo,nosuid,nodev,noexec,guest -- "//$host/$share" "$target"
 else
-    [[ $credentials == /*/"$id.credentials" ]] || fail "invalid credentials path"
+    [[ $credentials == /*/"$id.credentials" && $credentials != *..* ]] || fail "invalid credentials path"
     temp=$(mktemp "$root/.credentials.XXXXXXXXXX")
     # Open and inspect the source as hublo. Only a bounded copy is passed to mount.cifs.
     timeout --kill-after=1s 3s runuser -u hublo -- /bin/bash -c '

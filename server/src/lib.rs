@@ -173,10 +173,13 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             security::guard,
         ))
-        .with_state(state)
+        .with_state(state.clone())
         .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
         .layer(middleware::from_fn(normalize_rejections))
-        .layer(middleware::from_fn(security::headers))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::headers,
+        ))
         .layer(
             CompressionLayer::new()
                 .gzip(true)

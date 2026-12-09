@@ -49,6 +49,11 @@ struct BlockNode {
     children: Vec<BlockNode>,
 }
 
+/// A drive that holds any of these is part of the running system.
+const SYSTEM_PREFIXES: [&str; 8] = [
+    "/boot", "/home", "/var", "/usr", "/opt", "/srv", "/etc", "/root",
+];
+
 impl BlockNode {
     fn mountpoints(&self) -> impl Iterator<Item = &PathBuf> {
         self.mountpoints.iter().flatten().flatten()
@@ -58,8 +63,10 @@ impl BlockNode {
         self.fstype.as_deref() == Some("swap")
             || self.mountpoints().any(|path| {
                 path == FsPath::new("/")
-                    || path.starts_with("/boot")
                     || path == FsPath::new("[SWAP]")
+                    || SYSTEM_PREFIXES
+                        .iter()
+                        .any(|prefix| path.starts_with(prefix))
             })
             || self.children.iter().any(Self::system)
     }
@@ -79,6 +86,8 @@ struct BlockDevice {
     location_id: Option<String>,
     #[serde(skip)]
     disk_path: String,
+    #[serde(skip)]
+    array_member: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize, sqlx::FromRow)]
@@ -145,29 +154,58 @@ pub fn routes() -> Router<AppState> {
         .route("/storage/shares/{id}/unmount", post(unmount_share))
 }
 
+/// Run a command, giving it a chance to clean up (SIGTERM, relayed by `sudo` to its child)
+/// before it is killed when the time runs out.
 async fn command(command: &mut Command, timeout: u64) -> Result<Vec<u8>> {
-    let output = tokio::time::timeout(
-        Duration::from_secs(timeout),
-        command.kill_on_drop(true).output(),
-    )
-    .await
-    .map_err(|_| AppError::conflict("Storage command timed out"))?
-    .map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            AppError::unsupported("Required storage command is unavailable")
-        } else {
-            AppError::internal(error)
+    let child = command
+        .kill_on_drop(true)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                AppError::unsupported("Required storage command is unavailable")
+            } else {
+                AppError::internal(error)
+            }
+        })?;
+    let pid = child.id();
+    let waiting = child.wait_with_output();
+    tokio::pin!(waiting);
+    let output = match tokio::time::timeout(Duration::from_secs(timeout), &mut waiting).await {
+        Ok(output) => output.map_err(AppError::internal)?,
+        Err(_) => {
+            if let Some(pid) = pid.and_then(|pid| rustix::process::Pid::from_raw(pid as i32)) {
+                let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+            }
+            // Dropping the future afterwards kills whatever is left.
+            let _ = tokio::time::timeout(Duration::from_secs(5), &mut waiting).await;
+            return Err(AppError::conflict("Storage command timed out"));
         }
-    })?;
+    };
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        tracing::warn!(command = ?command.as_std().get_program(), "storage command failed");
-        let message = stderr.lines().last().unwrap_or("Storage command failed");
-        return Err(AppError::conflict(
-            message.chars().take(512).collect::<String>(),
-        ));
+        let last = stderr.lines().last().unwrap_or_default();
+        tracing::warn!(command = ?command.as_std().get_program(), stderr = %last, "storage command failed");
+        // Messages from Hublo's own helper are meant for people. Anything else may carry
+        // system details, so only the log keeps it.
+        let message = last
+            .strip_prefix("hublo-mount: ")
+            .map(|message| message.chars().take(200).collect::<String>())
+            .unwrap_or_else(|| "Storage command failed. See the Hublo log for details.".into());
+        return Err(AppError::conflict(message));
     }
     Ok(output.stdout)
+}
+
+fn is_array_member(fstype: Option<&str>, children: &[BlockNode]) -> bool {
+    matches!(
+        fstype,
+        Some("linux_raid_member" | "LVM2_member" | "zfs_member" | "crypto_LUKS")
+    ) || children
+        .iter()
+        .any(|child| child.kind.starts_with("raid") || child.kind == "lvm" || child.kind == "crypt")
 }
 
 fn protected_disks(nodes: &[BlockNode], inherited: Option<&str>, protected: &mut HashSet<String>) {
@@ -234,6 +272,7 @@ fn collect_devices(
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b)))
         {
+            let array_member = is_array_member(node.fstype.as_deref(), &node.children);
             let id = node.name;
             let device = BlockDevice {
                 location_id: exposed.then(|| format!("usb-{id}")),
@@ -246,6 +285,7 @@ fn collect_devices(
                 mountpoint,
                 removable,
                 disk_path: disk.path.clone(),
+                array_member,
             };
             out.entry(id)
                 .and_modify(|previous| {
@@ -309,11 +349,13 @@ fn allow_removable(device: &BlockDevice) -> Result<()> {
 }
 
 async fn udisks(action: &str, path: &str) -> Result<()> {
-    command(
-        Command::new("udisksctl").args([action, "--no-user-interaction", "-b", path]),
-        35,
-    )
-    .await?;
+    let mut udisksctl = Command::new("udisksctl");
+    udisksctl.args([action, "--no-user-interaction", "-b", path]);
+    if action == "mount" {
+        // Same restrictions as network shares: nothing on a stick runs or acts as a device node.
+        udisksctl.args(["-o", "nosuid,nodev,noexec"]);
+    }
+    command(&mut udisksctl, 35).await?;
     Ok(())
 }
 
@@ -350,11 +392,20 @@ async fn eject(State(state): State<AppState>, Path(id): Path<String>) -> Result<
         .find(|device| device.id == id)
         .ok_or_else(|| AppError::not_found("Storage device not found"))?;
     allow_removable(device)?;
-    for sibling in all
+    let siblings: Vec<_> = all
         .iter()
         .filter(|other| other.disk_path == device.disk_path)
-    {
+        .collect();
+    // Check everything before touching anything, so a refusal never leaves a half-ejected drive.
+    for sibling in &siblings {
         allow_removable(sibling)?;
+        if sibling.array_member {
+            return Err(AppError::forbidden(
+                "This drive belongs to a RAID or LVM volume and cannot be ejected here",
+            ));
+        }
+    }
+    for sibling in siblings {
         if sibling.mountpoint.is_some() {
             udisks("unmount", &sibling.dev_path).await?;
         }
@@ -729,10 +780,12 @@ async fn delete_share(State(state): State<AppState>, Path(id): Path<String>) -> 
     if share_state(&state, share.clone(), &mounts().await?).mounted {
         helper(&state, &share, false).await?;
     }
+    // Remove the password file first: if that fails nothing has changed, and no orphaned
+    // credentials can remain once the record is gone.
+    write_credentials(credentials_path(&state, &id), None).await?;
     sqlx::query("DELETE FROM shares WHERE id = ?")
         .bind(&id)
         .execute(&state.0.db)
         .await?;
-    write_credentials(credentials_path(&state, &id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }

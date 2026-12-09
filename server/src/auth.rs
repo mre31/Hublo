@@ -465,7 +465,13 @@ pub async fn prepare_setup(db: &SqlitePool, data_dir: &FsPath) -> anyhow::Result
     let mut file = tempfile::NamedTempFile::new_in(data_dir)?;
     writeln!(file, "{code}")?;
     file.persist(&path)?;
-    tracing::info!(%code, path = %path.display(), "Hublo one-time setup code");
+    // The journal and the in-app log view outlive the setup, so the code stays out of them.
+    // The installer prints it; in development it is logged for convenience.
+    if std::env::var("HUBLO_DEV").as_deref() == Ok("1") {
+        tracing::info!(%code, path = %path.display(), "Hublo one-time setup code");
+    } else {
+        tracing::info!(path = %path.display(), "Hublo setup code written; read it from this file");
+    }
     Ok(Some(code))
 }
 
