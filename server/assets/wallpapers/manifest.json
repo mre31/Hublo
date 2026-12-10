@@ -2,5 +2,9 @@
   {"id":"forest","name":"Forest","file":"forest.jpg","accent":"#5fbf3a"},
   {"id":"dunes","name":"Dunes","file":"dunes.jpg","accent":"#e8692c"},
   {"id":"fjord","name":"Fjord","file":"fjord.jpg","accent":"#4f9cf5"},
-  {"id":"aurora","name":"Aurora","file":"aurora.jpg","accent":"#9b6cf0"}
+  {"id":"aurora","name":"Aurora","file":"aurora.jpg","accent":"#9b6cf0"},
+  {"id":"twilight","name":"Twilight","file":"twilight.jpg","accent":"#e8579a"},
+  {"id":"lagoon","name":"Lagoon","file":"lagoon.jpg","accent":"#2cc9bd"},
+  {"id":"savanna","name":"Savanna","file":"savanna.jpg","accent":"#f2b134"},
+  {"id":"ember","name":"Ember","file":"ember.jpg","accent":"#e5484d"}
 ]

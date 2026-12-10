@@ -154,6 +154,38 @@ class MockDatabase {
       accent: '#34c5a3',
       builtin: true,
     },
+    {
+      id: 'twilight',
+      name: 'Twilight',
+      url: '/mock-wallpapers/twilight.jpg',
+      thumbUrl: '/mock-wallpapers/twilight.jpg',
+      accent: '#e8579a',
+      builtin: true,
+    },
+    {
+      id: 'lagoon',
+      name: 'Lagoon',
+      url: '/mock-wallpapers/lagoon.jpg',
+      thumbUrl: '/mock-wallpapers/lagoon.jpg',
+      accent: '#2cc9bd',
+      builtin: true,
+    },
+    {
+      id: 'savanna',
+      name: 'Savanna',
+      url: '/mock-wallpapers/savanna.jpg',
+      thumbUrl: '/mock-wallpapers/savanna.jpg',
+      accent: '#f2b134',
+      builtin: true,
+    },
+    {
+      id: 'ember',
+      name: 'Ember',
+      url: '/mock-wallpapers/ember.jpg',
+      thumbUrl: '/mock-wallpapers/ember.jpg',
+      accent: '#e5484d',
+      builtin: true,
+    },
   ];
 
   apps: App[] = [
