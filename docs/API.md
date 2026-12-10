@@ -173,7 +173,6 @@ The one-time setup code is required while `setupCodeRequired` is true, including
 | POST | `/api/auth/login` | `{ username, password }` | `AuthenticatedUser` + cookie, `401` for invalid credentials or `503 auth_busy` while the Argon2 verification slots are full |
 | POST | `/api/auth/logout` | | 204, revokes the session and its sockets |
 | GET | `/api/auth/me` | | `AuthenticatedUser` |
-| GET | `/api/auth/verify` | | 204 with the session cookie alone, `401` otherwise. Forward-auth for reverse proxies, see `docs/SSO.md` |
 | PATCH | `/api/account` | `{ displayName? }` | `User` |
 | POST | `/api/account/password` | `{ current, new }` | 204, invalidates other sessions and closes existing sockets. `403 wrong_password` for an incorrect current password |
 | POST | `/api/account/avatar` | multipart `file` (image ≤ 5 MB) | `User` |
