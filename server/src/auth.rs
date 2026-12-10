@@ -164,7 +164,6 @@ pub fn protected_routes() -> Router<AppState> {
     Router::new()
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
-        .route("/auth/verify", get(verify))
         .route("/account", patch(account))
         .route("/account/password", post(password))
         .route("/account/avatar", post(avatar))
@@ -175,10 +174,8 @@ pub async fn guard(State(state): State<AppState>, mut request: Request, next: Ne
     match check(&state, &mut request).await {
         Ok(cookie) => {
             let logout = request.method() == Method::POST && request.uri().path() == "/auth/logout";
-            let auth_response = matches!(
-                request.uri().path(),
-                "/setup" | "/auth/login" | "/auth/me" | "/auth/verify"
-            );
+            let auth_response =
+                matches!(request.uri().path(), "/setup" | "/auth/login" | "/auth/me");
             let mut response = next.run(request).await;
             if auth_response {
                 response
@@ -224,13 +221,10 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
         return Ok(None);
     }
 
-    // A forward-auth subrequest copies the client's headers, so it may carry `Upgrade: websocket`
-    // for an app's own socket. /auth/verify never upgrades, so it is not treated as one.
-    let websocket = path != "/auth/verify"
-        && request
-            .headers()
-            .get(header::UPGRADE)
-            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    let websocket = request
+        .headers()
+        .get(header::UPGRADE)
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
     if websocket && !security::websocket_origin(request, secure) {
         return Err(AppError::forbidden("WebSocket origin is not allowed"));
     }
@@ -260,10 +254,7 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
         && query_media_key(request.uri().query())
             .zip(stored_media)
             .is_some_and(|(key, stored)| matches_hash(&key, &stored));
-    // Forward-auth for reverse proxies in front of other apps: the proxy only has the cookie.
-    // The answer is a bare status, so a page on another port cannot learn anything from it.
-    let verify = path == "/auth/verify";
-    if direct && (avatar || file || verify) {
+    if direct && (avatar || file) {
         return Ok(None);
     }
 
@@ -680,10 +671,6 @@ async fn me(
     Extension(session): Extension<Session>,
 ) -> Result<Json<AuthenticatedUser>> {
     Ok(auth_response(user(&state).await?, session.key))
-}
-
-async fn verify() -> StatusCode {
-    StatusCode::NO_CONTENT
 }
 
 async fn account(
