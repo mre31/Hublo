@@ -448,6 +448,37 @@ async fn host_allowlist_and_response_headers() {
 }
 
 #[tokio::test]
+async fn verify_accepts_the_cookie_alone_for_forward_auth() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let verify = "/api/auth/verify";
+    let ok = fixture
+        .send(
+            request(Method::GET, verify)
+                .header(header::COOKIE, &session.cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(ok.status(), StatusCode::NO_CONTENT);
+    assert_eq!(ok.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(!ok.headers().contains_key(header::SET_COOKIE));
+    let anonymous = fixture
+        .send(request(Method::GET, verify).body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let forged = fixture
+        .send(
+            request(Method::GET, verify)
+                .header(header::COOKIE, format!("hublo_session={}", "0".repeat(64)))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn raw_files_use_safe_headers_and_allow_cookie_only_media() {
     let fixture = Fixture::new(|_| {}).await;
     let session = fixture.setup().await;
