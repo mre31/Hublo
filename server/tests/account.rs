@@ -463,6 +463,18 @@ async fn verify_accepts_the_cookie_alone_for_forward_auth() {
     assert_eq!(ok.status(), StatusCode::NO_CONTENT);
     assert_eq!(ok.headers()[header::CACHE_CONTROL], "no-store");
     assert!(!ok.headers().contains_key(header::SET_COOKIE));
+    let upgrade = fixture
+        .send(
+            request(Method::GET, verify)
+                .header(header::COOKIE, &session.cookie)
+                .header(header::UPGRADE, "websocket")
+                .header(header::CONNECTION, "upgrade")
+                .header(header::ORIGIN, "http://other.example:9000")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(upgrade.status(), StatusCode::NO_CONTENT);
     let anonymous = fixture
         .send(request(Method::GET, verify).body(Body::empty()).unwrap())
         .await;

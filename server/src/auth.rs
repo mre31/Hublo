@@ -224,10 +224,13 @@ async fn check(state: &AppState, request: &mut Request) -> Result<Option<HeaderV
         return Ok(None);
     }
 
-    let websocket = request
-        .headers()
-        .get(header::UPGRADE)
-        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    // A forward-auth subrequest copies the client's headers, so it may carry `Upgrade: websocket`
+    // for an app's own socket. /auth/verify never upgrades, so it is not treated as one.
+    let websocket = path != "/auth/verify"
+        && request
+            .headers()
+            .get(header::UPGRADE)
+            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
     if websocket && !security::websocket_origin(request, secure) {
         return Err(AppError::forbidden("WebSocket origin is not allowed"));
     }
