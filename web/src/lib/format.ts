@@ -143,6 +143,14 @@ export function getWallpaperFallbackGradient(id: string): string {
       return 'radial-gradient(ellipse at 50% 25%, #2f627e 0%, #1a2c3d 48%, #0b1118 100%)';
     case 'aurora':
       return 'radial-gradient(ellipse at 35% 20%, #1d7a6e 0%, #2b275c 48%, #0b0c18 100%)';
+    case 'sakura':
+      return 'radial-gradient(ellipse at 30% 20%, #8a3a5e 0%, #3a2433 45%, #111017 100%)';
+    case 'lagoon':
+      return 'radial-gradient(ellipse at 50% 60%, #1b7f86 0%, #13324a 48%, #081019 100%)';
+    case 'autumn':
+      return 'radial-gradient(ellipse at 40% 45%, #8a5a17 0%, #2f2a1a 46%, #0e0f0c 100%)';
+    case 'canyon':
+      return 'radial-gradient(ellipse at 35% 30%, #8a2f2a 0%, #3a1c2a 46%, #110c16 100%)';
     default:
       return 'radial-gradient(ellipse at 50% 25%, #2a3c4f 0%, #151a24 52%, #090b10 100%)';
   }
