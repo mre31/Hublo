@@ -1,0 +1,21 @@
+{
+  "name": "hublo-landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "refresh-demo": "node scripts/refresh-demo.mjs",
+    "capture": "node scripts/capture.mjs",
+    "test": "npm run build && node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1",
+    "vite": "^7.3.8"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide": "^0.487.0"
+  }
+}
