@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Spacing stays in pixels so the accessibility text size (the root font size) grows text only,
+   not every padding and gap with it. Text sizes are written in rem for the same reason. */
+@theme {
+  --spacing: 4px;
+}
+
 :root {
   --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

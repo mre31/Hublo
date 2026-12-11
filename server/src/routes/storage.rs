@@ -431,12 +431,19 @@ async fn eject(State(state): State<AppState>, Path(id): Path<String>) -> Result<
             ));
         }
     }
-    for sibling in siblings {
-        if sibling.mountpoint.is_some() {
-            udisks("unmount", &sibling.dev_path).await?;
+    let ejected = async {
+        for sibling in siblings {
+            if sibling.mountpoint.is_some() {
+                udisks("unmount", &sibling.dev_path).await?;
+            }
         }
+        udisks("power-off", &device.disk_path).await
     }
-    udisks("power-off", &device.disk_path).await?;
+    .await;
+    // The listing above refilled the cache with the drive still mounted, so Files would keep
+    // showing it until the cache expired.
+    forget_devices();
+    ejected?;
     Ok(StatusCode::NO_CONTENT)
 }
 

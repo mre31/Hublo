@@ -182,8 +182,8 @@ export function Select<T extends string>({
 
   const triggerClass =
     variant === 'pill'
-      ? 'rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] pl-3.5 pr-2.5 py-1.5 text-[13.5px] font-medium'
-      : 'w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] hover:bg-[var(--surface-3)] focus-visible:border-[var(--accent)] pl-4 pr-3 py-2 text-[13.5px]';
+      ? 'rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] pl-3.5 pr-2.5 py-1.5 text-[0.84375rem] font-medium'
+      : 'w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] hover:bg-[var(--surface-3)] focus-visible:border-[var(--accent)] pl-4 pr-3 py-2 text-[0.84375rem]';
 
   return (
     <>
@@ -255,7 +255,7 @@ export function Select<T extends string>({
                     aria-disabled={o.disabled || undefined}
                     onMouseMove={() => !o.disabled && active !== i && setActive(i)}
                     onClick={() => choose(i)}
-                    className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[13.5px] ${
+                    className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[0.84375rem] ${
                       o.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
                     } ${i === active ? 'bg-white/[0.12]' : ''} ${
                       isSelected ? 'text-white font-medium' : 'text-white/80'

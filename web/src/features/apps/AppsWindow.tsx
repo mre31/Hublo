@@ -136,14 +136,14 @@ const SortableAppTile: React.FC<{
             />
           )}
         </div>
-        <span className="mt-3 text-[14.5px] font-medium text-white/95 line-clamp-1">{app.name}</span>
-        <span className="mt-0.5 text-[12px] text-[var(--text-3)] line-clamp-1">
+        <span className="mt-3 text-[0.90625rem] font-medium text-white/95 line-clamp-1">{app.name}</span>
+        <span className="mt-0.5 text-[0.75rem] text-[var(--text-3)] line-clamp-1">
           {app.category || new URL(app.url, window.location.origin).host}
         </span>
       </a>
 
       {/* Quick footer pill */}
-      <div className="mt-3 flex items-center gap-1.5 text-[11.5px] text-[var(--text-2)]">
+      <div className="mt-3 flex items-center gap-1.5 text-[0.71875rem] text-[var(--text-2)]">
         {app.healthCheck && (
           <button
             type="button"
@@ -325,7 +325,7 @@ export const AppsWindow: React.FC = () => {
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 pr-10 mb-6">
           <div>
-            <h1 className="text-[42px] sm:text-[52px] leading-none font-bold tracking-[-0.025em] text-white">
+            <h1 className="text-[2.625rem] sm:text-[3.25rem] leading-none font-bold tracking-[-0.025em] text-white">
               {t('apps.title')}
             </h1>
           </div>
@@ -336,7 +336,7 @@ export const AppsWindow: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setTab('apps')}
-                className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors cursor-pointer ${
+                className={`rounded-full px-4 py-1.5 text-[0.84375rem] font-medium transition-colors cursor-pointer ${
                   tab === 'apps' ? 'bg-[var(--accent)] text-white shadow-sm' : 'text-[var(--text-2)] hover:text-white'
                 }`}
               >
@@ -345,7 +345,7 @@ export const AppsWindow: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setTab('containers')}
-                className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors cursor-pointer ${
+                className={`rounded-full px-4 py-1.5 text-[0.84375rem] font-medium transition-colors cursor-pointer ${
                   tab === 'containers'
                     ? 'bg-[var(--accent)] text-white shadow-sm'
                     : 'text-[var(--text-2)] hover:text-white'
@@ -376,7 +376,7 @@ export const AppsWindow: React.FC = () => {
                       })
                     : undefined
                 }
-                className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-4 py-2 text-[13.5px] font-medium text-white/90 cursor-pointer disabled:opacity-60"
+                className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-4 py-2 text-[0.84375rem] font-medium text-white/90 cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${imageUpdates?.checking ? 'animate-spin' : ''}`} />
                 {imageUpdates?.checking ? t('apps.updatesChecking') : t('apps.updatesCheck')}
@@ -388,7 +388,7 @@ export const AppsWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditMode((v) => !v)}
-                  className={`rounded-full px-4 py-2 text-[13.5px] font-medium border transition-colors cursor-pointer ${
+                  className={`rounded-full px-4 py-2 text-[0.84375rem] font-medium border transition-colors cursor-pointer ${
                     editMode
                       ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-white'
                       : 'bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border-[var(--border)] text-white/90'
@@ -399,7 +399,7 @@ export const AppsWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFormApp('new')}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-2 text-[13.5px] font-medium text-white cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-2 text-[0.84375rem] font-medium text-white cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   {t('apps.addApp')}
@@ -436,7 +436,7 @@ export const AppsWindow: React.FC = () => {
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.07]">
                       <Plus className="h-6 w-6" />
                     </div>
-                    <span className="mt-3 text-[13.5px] font-medium">{t('apps.addApp')}</span>
+                    <span className="mt-3 text-[0.84375rem] font-medium">{t('apps.addApp')}</span>
                   </button>
                 </div>
               </SortableContext>
@@ -446,10 +446,10 @@ export const AppsWindow: React.FC = () => {
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
                 <AlertTriangle className="h-7 w-7" />
               </div>
-              <h3 className="mt-4 text-[18px] font-semibold text-white">{t('apps.dockerUnavailable')}</h3>
-              <p className="mt-1.5 text-[14px] text-[var(--text-2)]">{t('apps.dockerUnavailableDesc')}</p>
+              <h3 className="mt-4 text-[1.125rem] font-semibold text-white">{t('apps.dockerUnavailable')}</h3>
+              <p className="mt-1.5 text-[0.875rem] text-[var(--text-2)]">{t('apps.dockerUnavailableDesc')}</p>
               {dockerStatus?.error && (
-                <code className="mt-3 rounded-xl bg-black/40 px-3 py-1.5 text-[12px] text-amber-200/80">
+                <code className="mt-3 rounded-xl bg-black/40 px-3 py-1.5 text-[0.75rem] text-amber-200/80">
                   {dockerStatus.error}
                 </code>
               )}
@@ -491,12 +491,12 @@ export const AppsWindow: React.FC = () => {
                       <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${stateDot}`} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-[15px] font-medium text-white truncate">{c.name}</span>
-                          <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] text-[var(--text-2)]">
+                          <span className="text-[0.9375rem] font-medium text-white truncate">{c.name}</span>
+                          <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[0.6875rem] text-[var(--text-2)]">
                             {c.status}
                           </span>
                           {job?.state === 'running' ? (
-                            <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-300">
+                            <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
                               <RefreshCw className="h-3 w-3 animate-spin" />
                               {t(
                                 job.step === 'queued'
@@ -507,18 +507,18 @@ export const AppsWindow: React.FC = () => {
                               )}
                             </span>
                           ) : job?.state === 'failed' ? (
-                            <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] text-[#ff847b]">
+                            <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[0.6875rem] text-[#ff847b]">
                               {t(updateErrorKey(job.error))}
                             </span>
                           ) : (
                             update?.status === 'available' && (
-                              <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-300">
+                              <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
                                 {t('apps.updateAvailable')}
                               </span>
                             )
                           )}
                         </div>
-                        <div className="mt-0.5 text-[12.5px] text-[var(--text-3)] truncate">
+                        <div className="mt-0.5 text-[0.78125rem] text-[var(--text-3)] truncate">
                           {c.image}
                         </div>
                       </div>
@@ -529,7 +529,7 @@ export const AppsWindow: React.FC = () => {
                       {c.ports.map((p, idx) => (
                         <span
                           key={idx}
-                          className="rounded-full bg-black/35 border border-[var(--border)] px-2.5 py-0.5 text-[11.5px] text-white/75 tabular-nums"
+                          className="rounded-full bg-black/35 border border-[var(--border)] px-2.5 py-0.5 text-[0.71875rem] text-white/75 tabular-nums"
                           style={{ fontFamily: 'var(--font-mono)' }}
                         >
                           {p.public ? `${p.public}→${p.private}` : p.private}/{p.protocol}
@@ -543,7 +543,7 @@ export const AppsWindow: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setUpdateTarget(c)}
-                          className="flex items-center gap-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 px-3 py-1.5 text-[12.5px] font-medium text-amber-200 cursor-pointer transition-colors"
+                          className="flex items-center gap-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 px-3 py-1.5 text-[0.78125rem] font-medium text-amber-200 cursor-pointer transition-colors"
                         >
                           <ArrowUpCircle className="h-3.5 w-3.5" />
                           {t('apps.updateAction')}
@@ -554,7 +554,7 @@ export const AppsWindow: React.FC = () => {
                           type="button"
                           disabled={busy}
                           onClick={() => handleContainerAction(c.id, 'start')}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-3 py-1.5 text-[12.5px] font-medium text-white cursor-pointer disabled:opacity-50"
+                          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-3 py-1.5 text-[0.78125rem] font-medium text-white cursor-pointer disabled:opacity-50"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />
                           {t('apps.containerStart')}
@@ -564,7 +564,7 @@ export const AppsWindow: React.FC = () => {
                           type="button"
                           disabled={busy}
                           onClick={() => handleContainerAction(c.id, 'stop')}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] hover:text-[#ff847b] px-3 py-1.5 text-[12.5px] font-medium text-white/90 cursor-pointer disabled:opacity-50 transition-colors"
+                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] hover:text-[#ff847b] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer disabled:opacity-50 transition-colors"
                         >
                           <Square className="h-3 w-3 fill-current" />
                           {t('apps.containerStop')}
@@ -582,7 +582,7 @@ export const AppsWindow: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setLogsTarget({ id: c.id, name: c.name })}
-                        className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[12.5px] font-medium text-white/90 cursor-pointer"
+                        className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer"
                       >
                         <TerminalSquare className="h-3.5 w-3.5" />
                         {t('apps.containerLogs')}

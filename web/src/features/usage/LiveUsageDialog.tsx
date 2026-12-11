@@ -129,8 +129,8 @@ export const LiveUsageDialog: React.FC = () => {
         <div className="relative p-5 sm:p-6 flex flex-col max-h-[80dvh] overflow-y-auto" onClick={() => setMenuOpenId(null)}>
           {/* Title */}
           <div className="flex items-center justify-between mb-5">
-            <h1 className="text-[22px] font-semibold tracking-tight text-white">{t('usage.title')}</h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11.5px] text-white/70">
+            <h1 className="text-[1.375rem] font-semibold tracking-tight text-white">{t('usage.title')}</h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[0.71875rem] text-white/70">
               <span className="h-2 w-2 rounded-full bg-[var(--accent)] animate-pulse" />
               {t('usage.live')}
             </span>
@@ -204,15 +204,15 @@ export const LiveUsageDialog: React.FC = () => {
                 ) : activeTab === 'network' ? (
                   <InterfaceList interfaces={usage?.network.interfaces ?? []} />
                 ) : dockerUnavailable ? (
-                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                  <div className="p-8 text-center text-[0.84375rem] text-[var(--text-2)]">
                     {t('apps.dockerUnavailable')}
                   </div>
                 ) : statsPending ? (
-                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                  <div className="p-8 text-center text-[0.84375rem] text-[var(--text-2)]">
                     {t('common.loading')}
                   </div>
                 ) : sortedStats.length === 0 ? (
-                  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">
+                  <div className="p-8 text-center text-[0.84375rem] text-[var(--text-2)]">
                     {t('usage.noContainers')}
                   </div>
                 ) : (
@@ -245,7 +245,7 @@ export const LiveUsageDialog: React.FC = () => {
                               <Box className="h-3.5 w-3.5" />
                             </div>
                           )}
-                          <span className="text-[14px] font-medium text-white/92 truncate">
+                          <span className="text-[0.875rem] font-medium text-white/92 truncate">
                             {linkedApp?.name ?? c.name}
                           </span>
                         </div>
@@ -259,7 +259,7 @@ export const LiveUsageDialog: React.FC = () => {
                               />
                             </div>
                           )}
-                          <span className="min-w-[78px] text-right text-[13px] text-[var(--text-2)] tabular-nums">
+                          <span className="min-w-[78px] text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
                             {metricDisplay}
                           </span>
                           <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -272,7 +272,7 @@ export const LiveUsageDialog: React.FC = () => {
                               <MoreHorizontal className="h-4 w-4" />
                             </button>
                             {menuOpenId === c.id && (
-                              <div className="hublo-popover absolute right-0 top-8 z-30 w-44 rounded-2xl p-1.5 text-[13px]">
+                              <div className="hublo-popover absolute right-0 top-8 z-30 w-44 rounded-2xl p-1.5 text-[0.8125rem]">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -343,12 +343,12 @@ const StatCard: React.FC<{
         : 'bg-[var(--surface-1)] hover:bg-white/[0.06] border-[var(--border)]'
     }`}
   >
-    <div className="text-[12.5px] font-medium text-[var(--text-2)]">{label}</div>
-    <div className={`mt-1.5 ${compact ? 'text-[19px]' : 'text-[26px]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
+    <div className="text-[0.78125rem] font-medium text-[var(--text-2)]">{label}</div>
+    <div className={`mt-1.5 ${compact ? 'text-[1.1875rem]' : 'text-[1.625rem]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
       {value}
     </div>
     <div className="mt-3">
-      <div className="text-[11.5px] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
+      <div className="text-[0.71875rem] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
       {/* A transfer rate has no ceiling, so the network card keeps the space but draws no bar. */}
       <div
         className={`mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden ${percent == null ? 'invisible' : ''}`}

@@ -80,8 +80,8 @@ export const FilePreviewDialog: React.FC<{
       {/* Header */}
       <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-[var(--border)]">
         <div className="min-w-0">
-          <h3 className="text-[16px] font-semibold text-white truncate">{entry.name}</h3>
-          <p className="text-[12.5px] text-[var(--text-2)] tabular-nums">
+          <h3 className="text-[1rem] font-semibold text-white truncate">{entry.name}</h3>
+          <p className="text-[0.78125rem] text-[var(--text-2)] tabular-nums">
             {formatBytes(entry.size)} · {formatDate(entry.modified, lang)}
             {isTxt && textState === 'readonly' && ` · ${t('files.previewReadOnly')}`}
           </p>
@@ -91,7 +91,7 @@ export const FilePreviewDialog: React.FC<{
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13px] font-medium text-white cursor-pointer transition-colors"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer transition-colors"
             >
               <Edit3 className="h-3.5 w-3.5" />
               {t('files.previewEdit')}
@@ -102,7 +102,7 @@ export const FilePreviewDialog: React.FC<{
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? t('common.saving') : t('common.save')}
@@ -111,7 +111,7 @@ export const FilePreviewDialog: React.FC<{
           <button
             type="button"
             onClick={() => triggerFileDownload(entry.path, entry.name)}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13px] font-medium text-white cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer transition-colors"
           >
             <Download className="h-3.5 w-3.5" />
             {t('common.download')}
@@ -137,7 +137,7 @@ export const FilePreviewDialog: React.FC<{
         ) : isVid && rawUrl.startsWith('data:image/') ? (
           <div className="flex flex-col items-center gap-4 text-center">
             <img src={rawUrl} alt={entry.name} className="max-h-[42dvh] rounded-2xl shadow-2xl" />
-            <p className="text-[13px] text-[var(--text-2)]">{entry.name}</p>
+            <p className="text-[0.8125rem] text-[var(--text-2)]">{entry.name}</p>
           </div>
         ) : isAud ? (
           <div className="flex flex-col items-center gap-5 w-full max-w-md py-6">
@@ -145,8 +145,8 @@ export const FilePreviewDialog: React.FC<{
               <Music2 className="h-11 w-11 text-white" />
             </div>
             <div className="text-center">
-              <div className="text-[17px] font-semibold text-white">{entry.name}</div>
-              <div className="text-[13px] text-[var(--text-2)]">{formatBytes(entry.size)}</div>
+              <div className="text-[1.0625rem] font-semibold text-white">{entry.name}</div>
+              <div className="text-[0.8125rem] text-[var(--text-2)]">{formatBytes(entry.size)}</div>
             </div>
             {rawUrl !== '#' && <audio src={rawUrl} controls className="w-full" />}
           </div>
@@ -158,7 +158,7 @@ export const FilePreviewDialog: React.FC<{
           />
         ) : isTxt ? (
           textState === 'loading' || textState === 'error' ? (
-            <div className="text-[14px] text-[var(--text-2)]">
+            <div className="text-[0.875rem] text-[var(--text-2)]">
               {t(textState === 'loading' ? 'common.loading' : 'files.previewReadFailed')}
             </div>
           ) : editing ? (
@@ -166,12 +166,12 @@ export const FilePreviewDialog: React.FC<{
               value={textContent}
               onChange={(e) => setTextContent(e.target.value)}
               spellCheck={false}
-              className="w-full h-[58dvh] rounded-2xl bg-black/50 border border-[var(--border-strong)] p-4 text-[13.5px] leading-relaxed text-white/95 outline-none focus:border-[var(--accent)] resize-none"
+              className="w-full h-[58dvh] rounded-2xl bg-black/50 border border-[var(--border-strong)] p-4 text-[0.84375rem] leading-relaxed text-white/95 outline-none focus:border-[var(--accent)] resize-none"
               style={{ fontFamily: 'var(--font-mono)' }}
             />
           ) : (
             <pre
-              className="w-full h-[58dvh] overflow-auto rounded-2xl bg-black/45 border border-[var(--border)] p-4 text-[13.5px] leading-relaxed text-white/90 whitespace-pre-wrap break-words"
+              className="w-full h-[58dvh] overflow-auto rounded-2xl bg-black/45 border border-[var(--border)] p-4 text-[0.84375rem] leading-relaxed text-white/90 whitespace-pre-wrap break-words"
               style={{ fontFamily: 'var(--font-mono)' }}
             >
               {textContent}
@@ -180,11 +180,11 @@ export const FilePreviewDialog: React.FC<{
         ) : (
           <div className="flex flex-col items-center text-center py-8">
             <FileTypeGlyph filename={entry.name} mime={entry.mime} size={76} />
-            <p className="mt-4 text-[15px] text-[var(--text-2)]">{t('files.previewUnsupported')}</p>
+            <p className="mt-4 text-[0.9375rem] text-[var(--text-2)]">{t('files.previewUnsupported')}</p>
             <button
               type="button"
               onClick={() => triggerFileDownload(entry.path, entry.name)}
-              className="mt-5 flex items-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2.5 text-[14px] font-medium text-white cursor-pointer"
+              className="mt-5 flex items-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2.5 text-[0.875rem] font-medium text-white cursor-pointer"
             >
               <Download className="h-4 w-4" />
               {t('common.download')}

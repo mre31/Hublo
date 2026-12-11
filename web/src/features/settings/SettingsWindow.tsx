@@ -56,7 +56,7 @@ const SidebarStorageCard: React.FC = () => {
   const storagePct = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
   return (
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-5">
-      <div className="flex items-baseline justify-between gap-2 text-[14px]">
+      <div className="flex items-baseline justify-between gap-2 text-[0.875rem]">
         <span className="text-[var(--text-2)]">{t('settings.storage')}</span>
         <span className="tabular-nums">
           <span className="font-semibold text-white">{formatBytesCompact(storageUsed)}</span>
@@ -353,7 +353,7 @@ export const SettingsWindow: React.FC<{
         icon: <Download className="h-[19px] w-[19px]" />,
         route: '/settings/updates',
         trailing: newVersion ? (
-          <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[12.5px] font-medium text-white">
+          <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[0.78125rem] font-medium text-white">
             {t('settings.updateAvailable', { version: newVersion })}
           </span>
         ) : undefined,
@@ -416,7 +416,7 @@ export const SettingsWindow: React.FC<{
 
       <div className="flex flex-1 min-h-0 flex-col overflow-y-auto px-5 sm:px-9 pt-7 pb-28 lg:overflow-hidden lg:pb-0">
         {/* Title */}
-        <h1 className="text-[44px] sm:text-[52px] leading-none font-bold tracking-[-0.025em] text-white mb-7 shrink-0">
+        <h1 className="text-[2.75rem] sm:text-[3.25rem] leading-none font-bold tracking-[-0.025em] text-white mb-7 shrink-0">
           {t('settings.title')}
         </h1>
 
@@ -445,7 +445,7 @@ export const SettingsWindow: React.FC<{
                 <div className="relative h-full w-full flex flex-col items-center justify-between py-3 px-4">
                   <div className="flex flex-col items-center">
                     <HubloLogo size={14} />
-                    <span className="mt-1 text-[10px] font-semibold text-white desktop-text-shadow">
+                    <span className="mt-1 text-[0.625rem] font-semibold text-white desktop-text-shadow">
                       {t(greetingKey(), { name: user.displayName })}
                     </span>
                   </div>
@@ -497,11 +497,11 @@ export const SettingsWindow: React.FC<{
                         setEditingDevice(false);
                       }
                     }}
-                    className="w-56 rounded-full bg-[var(--surface-2)] border border-[var(--accent)] px-4 py-1.5 text-center text-[18px] font-medium text-white outline-none"
+                    className="w-56 rounded-full bg-[var(--surface-2)] border border-[var(--accent)] px-4 py-1.5 text-center text-[1.125rem] font-medium text-white outline-none"
                   />
                   <button
                     type="submit"
-                    className="rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-white cursor-pointer"
+                    className="rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer"
                   >
                     {t('common.save')}
                   </button>
@@ -514,7 +514,7 @@ export const SettingsWindow: React.FC<{
                     setEditingDevice(true);
                   }}
                   title={t('settings.deviceNameEdit')}
-                  className="group inline-flex items-center gap-2 text-[32px] leading-tight font-semibold tracking-[-0.02em] cursor-pointer"
+                  className="group inline-flex items-center gap-2 text-[2rem] leading-tight font-semibold tracking-[-0.02em] cursor-pointer"
                 >
                   <span>
                     <span className="text-white">{firstWord}</span>
@@ -526,7 +526,7 @@ export const SettingsWindow: React.FC<{
             </div>
 
             {/* Device Info Rows */}
-            <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[14px]">
+            <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[0.875rem]">
               <InfoRow label={t('settings.running')} value={`Hublo ${systemInfo?.hubloVersion ?? ''}`} />
               <InfoRow label={t('settings.device')} value={systemInfo?.hostname ?? 'hublo'} />
               <InfoRow label={t('settings.localIp')} value={systemInfo?.localIps[0] ?? '—'} />
@@ -541,21 +541,21 @@ export const SettingsWindow: React.FC<{
               <button
                 type="button"
                 onClick={() => setConfirmAction('logout')}
-                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] py-2.5 px-2 text-[12.5px] sm:text-[13.5px] font-medium text-white/90 whitespace-nowrap transition-colors cursor-pointer"
+                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] py-2.5 px-2 text-[0.78125rem] sm:text-[0.84375rem] font-medium text-white/90 whitespace-nowrap transition-colors cursor-pointer"
               >
                 {t('settings.logout')}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmAction('restart')}
-                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] py-2.5 px-2 text-[12.5px] sm:text-[13.5px] font-medium text-white/90 whitespace-nowrap transition-colors cursor-pointer"
+                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] py-2.5 px-2 text-[0.78125rem] sm:text-[0.84375rem] font-medium text-white/90 whitespace-nowrap transition-colors cursor-pointer"
               >
                 {t('settings.restart')}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmAction('shutdown')}
-                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] border border-[var(--border)] py-2.5 px-2 text-[12.5px] sm:text-[13.5px] font-medium text-[var(--danger)] whitespace-nowrap transition-colors cursor-pointer"
+                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] border border-[var(--border)] py-2.5 px-2 text-[0.78125rem] sm:text-[0.84375rem] font-medium text-[var(--danger)] whitespace-nowrap transition-colors cursor-pointer"
               >
                 {t('settings.shutdown')}
               </button>
@@ -591,7 +591,7 @@ export const SettingsWindow: React.FC<{
                             setSearch('');
                             setTab(item.id);
                           }}
-                          className={`rounded-full px-4 py-1.5 text-[14px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                          className={`rounded-full px-4 py-1.5 text-[0.875rem] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                             active
                               ? 'bg-[var(--accent)] text-white shadow-sm'
                               : 'text-[var(--text-2)] hover:text-white'
@@ -611,7 +611,7 @@ export const SettingsWindow: React.FC<{
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder={t('settings.searchPlaceholder')}
-                      className="h-10 w-full rounded-full bg-[var(--surface-1)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-8 text-[14px] text-white placeholder:text-white/35 outline-none transition-colors"
+                      className="h-10 w-full rounded-full bg-[var(--surface-1)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-8 text-[0.875rem] text-white placeholder:text-white/35 outline-none transition-colors"
                     />
                     {search && (
                       <button
@@ -627,7 +627,7 @@ export const SettingsWindow: React.FC<{
 
                 {/* Grouped Row Cards */}
                 {groupedRows.length === 0 ? (
-                  <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-8 text-center text-[14px] text-[var(--text-2)]">
+                  <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-8 text-center text-[0.875rem] text-[var(--text-2)]">
                     {t('settings.noMatches')}
                   </div>
                 ) : (
@@ -665,10 +665,10 @@ export const SettingsWindow: React.FC<{
                                   {row.icon}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="text-[16.5px] font-medium text-white/95 leading-snug">
+                                  <div className="text-[1.03125rem] font-medium text-white/95 leading-snug">
                                     {row.title}
                                   </div>
-                                  <div className="text-[13.5px] text-[var(--text-2)] leading-snug mt-0.5">
+                                  <div className="text-[0.84375rem] text-[var(--text-2)] leading-snug mt-0.5">
                                     {row.description}
                                   </div>
                                 </div>

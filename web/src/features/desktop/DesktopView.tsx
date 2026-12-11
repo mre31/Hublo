@@ -39,15 +39,15 @@ const ClockWidget: React.FC = () => {
   const dateStr = dateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'short' }).format(now);
   return (
     <div className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px]">
-      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-white/65">
+      <div className="flex items-center gap-1.5 text-[0.78125rem] font-medium text-white/65">
         <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
         {t('widget.clock')}
       </div>
       <div className="mt-2">
-        <div className="text-[30px] leading-none font-semibold tracking-tight text-white tabular-nums">
+        <div className="text-[1.875rem] leading-none font-semibold tracking-tight text-white tabular-nums">
           {timeStr}
         </div>
-        <div className="mt-1.5 text-[12.5px] text-white/55 capitalize">{dateStr}</div>
+        <div className="mt-1.5 text-[0.78125rem] text-white/55 capitalize">{dateStr}</div>
       </div>
     </div>
   );
@@ -123,7 +123,7 @@ const WidgetCard: React.FC<{
         onClick={() => onOpenUsage('cpu')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
-        <div className="flex items-center justify-between text-[12.5px] text-white/65">
+        <div className="flex items-center justify-between text-[0.78125rem] text-white/65">
           <span className="flex items-center gap-1.5 font-medium">
             <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
             {t('widget.cpu')}
@@ -132,7 +132,7 @@ const WidgetCard: React.FC<{
         </div>
         <div className="mt-2">
           <div className="flex items-end justify-between gap-3">
-            <div className="text-[28px] leading-none font-semibold tracking-tight text-white tabular-nums">
+            <div className="text-[1.75rem] leading-none font-semibold tracking-tight text-white tabular-nums">
               {pct}%
             </div>
             <Sparkline
@@ -143,7 +143,7 @@ const WidgetCard: React.FC<{
               className="h-7 min-w-0 flex-1 max-w-[96px]"
             />
           </div>
-          <div className="mt-1.5 text-[12px] text-white/45">
+          <div className="mt-1.5 text-[0.75rem] text-white/45">
             {t('widget.threads', { count: usage?.cpu.threads ?? 0 })}
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -170,7 +170,7 @@ const WidgetCard: React.FC<{
         onClick={() => onOpenUsage('memory')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
-        <div className="flex items-center justify-between text-[12.5px] text-white/65">
+        <div className="flex items-center justify-between text-[0.78125rem] text-white/65">
           <span className="flex items-center gap-1.5 font-medium">
             <MemoryStick className="h-3.5 w-3.5 text-[var(--accent)]" />
             {t('widget.memory')}
@@ -178,10 +178,10 @@ const WidgetCard: React.FC<{
           <span className="tabular-nums text-white/50">{pct}%</span>
         </div>
         <div className="mt-2">
-          <div className="text-[26px] leading-none font-semibold tracking-tight text-white tabular-nums">
+          <div className="text-[1.625rem] leading-none font-semibold tracking-tight text-white tabular-nums">
             {formatBytesCompact(used)}
           </div>
-          <div className="mt-1.5 text-[12px] text-white/45 tabular-nums">
+          <div className="mt-1.5 text-[0.75rem] text-white/45 tabular-nums">
             {t('widget.left', { value: formatBytesCompact(left) })}
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -208,7 +208,7 @@ const WidgetCard: React.FC<{
         onClick={() => onOpenUsage('storage')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
-        <div className="flex items-center justify-between text-[12.5px] text-white/65">
+        <div className="flex items-center justify-between text-[0.78125rem] text-white/65">
           <span className="flex items-center gap-1.5 font-medium">
             <HardDrive className="h-3.5 w-3.5 text-[var(--accent)]" />
             {t('widget.storage')}
@@ -216,10 +216,10 @@ const WidgetCard: React.FC<{
           <span className="tabular-nums text-white/50">{pct}%</span>
         </div>
         <div className="mt-2">
-          <div className="text-[26px] leading-none font-semibold tracking-tight text-white tabular-nums">
+          <div className="text-[1.625rem] leading-none font-semibold tracking-tight text-white tabular-nums">
             {formatBytesCompact(used)}
           </div>
-          <div className="mt-1.5 text-[12px] text-white/45 tabular-nums">
+          <div className="mt-1.5 text-[0.75rem] text-white/45 tabular-nums">
             {t('widget.left', { value: formatBytesCompact(left) })}
           </div>
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -244,7 +244,7 @@ const WidgetCard: React.FC<{
         onClick={() => onOpenUsage('network')}
         className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
       >
-        <div className="flex items-center justify-between text-[12.5px] text-white/65">
+        <div className="flex items-center justify-between text-[0.78125rem] text-white/65">
           <span className="flex items-center gap-1.5 font-medium">
             <Wifi className="h-3.5 w-3.5 text-[var(--accent)]" />
             {t('widget.network')}
@@ -252,20 +252,20 @@ const WidgetCard: React.FC<{
         </div>
         <div className="mt-2 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-[11.5px] sm:text-[12px] text-white/50 shrink-0">
+            <span className="flex items-center gap-1 text-[0.71875rem] sm:text-[0.75rem] text-white/50 shrink-0">
               <ArrowDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" style={{ color: NET_DOWN }} />
               {t('widget.down')}
             </span>
-            <span className="text-[13.5px] sm:text-[15.5px] font-semibold text-white tabular-nums truncate">
+            <span className="text-[0.84375rem] sm:text-[0.96875rem] font-semibold text-white tabular-nums truncate">
               {formatRate(rx)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-[11.5px] sm:text-[12px] text-white/50 shrink-0">
+            <span className="flex items-center gap-1 text-[0.71875rem] sm:text-[0.75rem] text-white/50 shrink-0">
               <ArrowUp className="h-3 w-3 sm:h-3.5 sm:w-3.5" style={{ color: NET_UP }} />
               {t('widget.up')}
             </span>
-            <span className="text-[13.5px] sm:text-[15.5px] font-semibold text-white/90 tabular-nums truncate">
+            <span className="text-[0.84375rem] sm:text-[0.96875rem] font-semibold text-white/90 tabular-nums truncate">
               {formatRate(tx)}
             </span>
           </div>
@@ -298,15 +298,15 @@ const WidgetCard: React.FC<{
       onClick={onOpenApps}
       className="hublo-glass-card rounded-[22px] p-4 text-left flex flex-col justify-between min-h-[116px] cursor-pointer"
     >
-      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-white/65">
+      <div className="flex items-center gap-1.5 text-[0.78125rem] font-medium text-white/65">
         <Activity className="h-3.5 w-3.5 text-[var(--accent)]" />
         {t('widget.appsStatus')}
       </div>
       <div className="mt-2">
-        <div className="text-[26px] leading-none font-semibold tracking-tight text-white tabular-nums">
+        <div className="text-[1.625rem] leading-none font-semibold tracking-tight text-white tabular-nums">
           {upCount}/{totalCount}
         </div>
-        <div className="mt-1.5 text-[12px] text-white/50">
+        <div className="mt-1.5 text-[0.75rem] text-white/50">
           {t('widget.online', { up: upCount, total: totalCount })}
         </div>
         <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -414,11 +414,11 @@ export const DesktopView: React.FC<{
       >
         {apps.length === 0 ? (
           <div className="hublo-glass-card rounded-[24px] p-8 text-center max-w-md mx-auto">
-            <p className="text-[15px] text-white/75">{t('desktop.noApps')}</p>
+            <p className="text-[0.9375rem] text-white/75">{t('desktop.noApps')}</p>
             <button
               type="button"
               onClick={() => navigate('/apps')}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-[14px] font-medium text-white cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-[0.875rem] font-medium text-white cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               {t('desktop.addFirstApp')}
@@ -436,7 +436,7 @@ export const DesktopView: React.FC<{
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCategory(pill.key)}
-                      className={`rounded-full px-4 py-1.5 text-[13px] font-medium cursor-pointer transition-colors ${
+                      className={`rounded-full px-4 py-1.5 text-[0.8125rem] font-medium cursor-pointer transition-colors ${
                         active ? 'bg-[var(--accent)] text-white' : 'hublo-glass-card text-white/70 hover:text-white'
                       }`}
                     >
@@ -490,7 +490,7 @@ export const DesktopView: React.FC<{
                     {/* The name may be wider than the icon and spills evenly to both sides. */}
                     <span
                       style={{ width: iconPx + Math.min(gapPx - 4, 24) }}
-                      className={`mt-2 text-[13px] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
+                      className={`mt-2 text-[0.8125rem] font-medium ${down ? 'text-white/55' : 'text-white/95'} text-center leading-tight line-clamp-2 desktop-text-shadow`}>
                       {app.name}
                     </span>
                   </m.a>

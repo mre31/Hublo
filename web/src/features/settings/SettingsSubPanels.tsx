@@ -55,12 +55,12 @@ export const SettingsSubPanel: React.FC<{
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13.5px] font-medium text-white/90 cursor-pointer transition-colors"
+          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.84375rem] font-medium text-white/90 cursor-pointer transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           {t('common.back')}
         </button>
-        <h2 className="text-[22px] font-semibold text-white">{titleMap[section] ?? section}</h2>
+        <h2 className="text-[1.375rem] font-semibold text-white">{titleMap[section] ?? section}</h2>
       </div>
 
       {section === 'account' && <AccountPanel user={user} />}
@@ -166,8 +166,8 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[16px] font-semibold text-white">{user.displayName}</div>
-            <div className="text-[13px] text-[var(--text-2)]">@{user.username}</div>
+            <div className="text-[1rem] font-semibold text-white">{user.displayName}</div>
+            <div className="text-[0.8125rem] text-[var(--text-2)]">@{user.username}</div>
           </div>
           <input
             ref={avatarInput}
@@ -182,7 +182,7 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
           <button
             type="button"
             onClick={() => avatarInput.current?.click()}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[13px] font-medium text-white cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[0.8125rem] font-medium text-white cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" />
             {t('settings.uploadAvatar')}
@@ -191,7 +191,7 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
 
         <form onSubmit={saveProfile} className="mt-5 flex flex-wrap sm:flex-nowrap items-end gap-3">
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+            <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
               {t('onboarding.displayName')}
             </label>
             <input
@@ -199,13 +199,13 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={savingName}
-            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[14px] font-medium text-white cursor-pointer disabled:opacity-50"
+            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[0.875rem] font-medium text-white cursor-pointer disabled:opacity-50"
           >
             {savingName ? t('common.saving') : t('common.save')}
           </button>
@@ -216,9 +216,9 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
         onSubmit={savePassword}
         className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5 space-y-3.5"
       >
-        <h3 className="text-[16px] font-semibold text-white">{t('settings.changePassword')}</h3>
+        <h3 className="text-[1rem] font-semibold text-white">{t('settings.changePassword')}</h3>
         <div>
-          <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+          <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
             {t('settings.currentPassword')}
           </label>
           <input
@@ -226,12 +226,12 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
             required
             value={currentPw}
             onChange={(e) => setCurrentPw(e.target.value)}
-            className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+            className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
           />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+            <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
               {t('settings.newPassword')}
             </label>
             <input
@@ -240,11 +240,11 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
               minLength={8}
               value={newPw}
               onChange={(e) => setNewPw(e.target.value)}
-              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
             />
           </div>
           <div>
-            <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+            <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
               {t('onboarding.passwordConfirm')}
             </label>
             <input
@@ -253,7 +253,7 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
               minLength={8}
               value={confirmPw}
               onChange={(e) => setConfirmPw(e.target.value)}
-              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
             />
           </div>
         </div>
@@ -261,7 +261,7 @@ const AccountPanel: React.FC<{ user: User }> = ({ user }) => {
           <button
             type="submit"
             disabled={savingPw}
-            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[14px] font-medium text-white cursor-pointer disabled:opacity-50"
+            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[0.875rem] font-medium text-white cursor-pointer disabled:opacity-50"
           >
             {savingPw ? t('common.saving') : t('settings.changePassword')}
           </button>
@@ -308,7 +308,7 @@ const WallpaperPanel: React.FC<{
   return (
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5 space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-[13.5px] text-[var(--text-2)]">{t('settings.wallpaperDesc')}</p>
+        <p className="text-[0.84375rem] text-[var(--text-2)]">{t('settings.wallpaperDesc')}</p>
         <input
           ref={inputRef}
           type="file"
@@ -324,7 +324,7 @@ const WallpaperPanel: React.FC<{
           type="button"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer"
         >
           <Upload className="h-3.5 w-3.5" />
           {t('settings.uploadWallpaper')}
@@ -355,7 +355,7 @@ const WallpaperPanel: React.FC<{
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-3 py-2 flex items-center justify-between">
-                  <span className="text-[12.5px] font-medium text-white truncate">{wp.name}</span>
+                  <span className="text-[0.78125rem] font-medium text-white truncate">{wp.name}</span>
                   <span
                     className="h-3 w-3 rounded-full border border-white/40 shrink-0"
                     style={{ backgroundColor: wp.accent }}
@@ -418,7 +418,7 @@ const WidgetsPanel: React.FC<{
 
   return (
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5 space-y-4">
-      <p className="text-[13.5px] text-[var(--text-2)]">{t('settings.widgetsLimit')}</p>
+      <p className="text-[0.84375rem] text-[var(--text-2)]">{t('settings.widgetsLimit')}</p>
       <div className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--border)] overflow-hidden">
         {ALL_WIDGETS.map((id) => {
           const activeIdx = widgets.indexOf(id);
@@ -446,11 +446,11 @@ const WidgetsPanel: React.FC<{
                     }`}
                   />
                 </button>
-                <span className="text-[14.5px] font-medium text-white">{labels[id]}</span>
+                <span className="text-[0.90625rem] font-medium text-white">{labels[id]}</span>
               </div>
               {enabled && (
                 <div className="flex items-center gap-1">
-                  <span className="mr-2 text-[12px] text-[var(--text-3)] tabular-nums">#{activeIdx + 1}</span>
+                  <span className="mr-2 text-[0.75rem] text-[var(--text-3)] tabular-nums">#{activeIdx + 1}</span>
                   <button
                     type="button"
                     disabled={activeIdx === 0}
@@ -487,7 +487,7 @@ const AccessibilityPanel: React.FC<{
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06]">
       <div className="p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[15px] font-medium text-white">{t('settings.fontSize')}</div>
+          <div className="text-[0.9375rem] font-medium text-white">{t('settings.fontSize')}</div>
         </div>
         <div className="flex items-center rounded-full bg-black/30 p-1 border border-[var(--border)]">
           {(
@@ -501,7 +501,7 @@ const AccessibilityPanel: React.FC<{
               key={val}
               type="button"
               onClick={() => onUpdate({ fontScale: val })}
-              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium cursor-pointer transition-colors ${
+              className={`rounded-full px-3.5 py-1.5 text-[0.8125rem] font-medium cursor-pointer transition-colors ${
                 settings.fontScale === val ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-2)] hover:text-white'
               }`}
             >
@@ -513,8 +513,8 @@ const AccessibilityPanel: React.FC<{
 
       <div className="p-5 flex items-center justify-between gap-4">
         <div>
-          <div className="text-[15px] font-medium text-white">{t('settings.highContrast')}</div>
-          <div className="text-[13px] text-[var(--text-2)]">{t('settings.highContrastDesc')}</div>
+          <div className="text-[0.9375rem] font-medium text-white">{t('settings.highContrast')}</div>
+          <div className="text-[0.8125rem] text-[var(--text-2)]">{t('settings.highContrastDesc')}</div>
         </div>
         <button
           type="button"
@@ -534,14 +534,14 @@ const AccessibilityPanel: React.FC<{
       </div>
 
       <div className="p-5 flex items-center justify-between gap-4">
-        <div className="text-[15px] font-medium text-white">{t('settings.tempUnit')}</div>
+        <div className="text-[0.9375rem] font-medium text-white">{t('settings.tempUnit')}</div>
         <div className="flex items-center rounded-full bg-black/30 p-1 border border-[var(--border)]">
           {(['c', 'f'] as const).map((unit) => (
             <button
               key={unit}
               type="button"
               onClick={() => onUpdate({ temperatureUnit: unit })}
-              className={`rounded-full px-4 py-1 text-[13px] font-medium cursor-pointer ${
+              className={`rounded-full px-4 py-1 text-[0.8125rem] font-medium cursor-pointer ${
                 settings.temperatureUnit === unit
                   ? 'bg-[var(--accent)] text-white'
                   : 'text-[var(--text-2)] hover:text-white'
@@ -585,7 +585,7 @@ const StorageManagerPanel: React.FC = () => {
     <DiskHealthSection />
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06]">
       {isLoading ? (
-        <div className="p-6 text-[14px] text-[var(--text-2)]">{t('common.loading')}</div>
+        <div className="p-6 text-[0.875rem] text-[var(--text-2)]">{t('common.loading')}</div>
       ) : (
         devices.map((dev) => (
           <div key={dev.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
@@ -595,16 +595,16 @@ const StorageManagerPanel: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[15px] font-medium text-white truncate">
+                  <span className="text-[0.9375rem] font-medium text-white truncate">
                     {dev.label || dev.model || dev.devPath}
                   </span>
                   {!dev.removable && (
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/70">
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] text-white/70">
                       {t('settings.systemDisk')}
                     </span>
                   )}
                 </div>
-                <div className="text-[12.5px] text-[var(--text-2)] tabular-nums">
+                <div className="text-[0.78125rem] text-[var(--text-2)] tabular-nums">
                   {dev.devPath} · {dev.fsType ?? '—'} · {formatBytes(dev.size)}
                   {dev.mountpoint ? ` · ${dev.mountpoint}` : ''}
                 </div>
@@ -619,7 +619,7 @@ const StorageManagerPanel: React.FC = () => {
                       type="button"
                       disabled={busyId === dev.id}
                       onClick={() => run(dev.id, () => api.unmountDevice(dev.id))}
-                      className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13px] font-medium text-white cursor-pointer disabled:opacity-50"
+                      className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer disabled:opacity-50"
                     >
                       {t('settings.unmount')}
                     </button>
@@ -627,7 +627,7 @@ const StorageManagerPanel: React.FC = () => {
                       type="button"
                       disabled={busyId === dev.id}
                       onClick={() => run(dev.id, () => api.ejectDevice(dev.id))}
-                      className="rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/30 px-3.5 py-1.5 text-[13px] font-medium text-[#ff847b] cursor-pointer disabled:opacity-50"
+                      className="rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/30 px-3.5 py-1.5 text-[0.8125rem] font-medium text-[#ff847b] cursor-pointer disabled:opacity-50"
                     >
                       {t('settings.eject')}
                     </button>
@@ -637,7 +637,7 @@ const StorageManagerPanel: React.FC = () => {
                     type="button"
                     disabled={busyId === dev.id}
                     onClick={() => run(dev.id, () => api.mountDevice(dev.id))}
-                    className="rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer disabled:opacity-50"
+                    className="rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer disabled:opacity-50"
                   >
                     {t('settings.mount')}
                   </button>
@@ -727,7 +727,7 @@ const NetworkSharesPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => openForm(null)}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {t('settings.addShare')}
@@ -741,18 +741,18 @@ const NetworkSharesPanel: React.FC = () => {
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareName')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareName')}</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="NAS Media"
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareProtocol')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareProtocol')}</label>
               <Select
                 variant="field"
                 ariaLabel={t('settings.shareProtocol')}
@@ -765,49 +765,49 @@ const NetworkSharesPanel: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareHost')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareHost')}</label>
               <input
                 type="text"
                 required
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
                 placeholder="192.168.1.50"
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.sharePath')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.sharePath')}</label>
               <input
                 type="text"
                 required
                 value={sharePath}
                 onChange={(e) => setSharePath(e.target.value)}
                 placeholder={kind === 'smb' ? 'media' : '/export/media'}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
               />
             </div>
             {kind === 'smb' && (
               <>
                 <div>
-                  <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareUsername')}</label>
+                  <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.shareUsername')}</label>
                   <input
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('settings.sharePassword')}</label>
+                  <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('settings.sharePassword')}</label>
                   <input
                     type="password"
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
                   />
                   {destinationChanged && username.trim() && (
-                    <p className="mt-1 ml-1 text-[11.5px] text-[var(--text-2)]">
+                    <p className="mt-1 ml-1 text-[0.71875rem] text-[var(--text-2)]">
                       {t('settings.sharePasswordRequired')}
                     </p>
                   )}
@@ -819,14 +819,14 @@ const NetworkSharesPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setAdding(false)}
-              className="rounded-full bg-[var(--surface-2)] px-4 py-1.5 text-[13px] text-white/85 cursor-pointer"
+              className="rounded-full bg-[var(--surface-2)] px-4 py-1.5 text-[0.8125rem] text-white/85 cursor-pointer"
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-full bg-[var(--accent)] px-5 py-1.5 text-[13px] font-medium text-white cursor-pointer"
+              className="rounded-full bg-[var(--accent)] px-5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer"
             >
               {saving ? t('common.saving') : editing ? t('common.save') : t('common.add')}
             </button>
@@ -843,12 +843,12 @@ const NetworkSharesPanel: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[15px] font-medium text-white truncate">{s.name}</span>
-                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] uppercase text-white/75">
+                  <span className="text-[0.9375rem] font-medium text-white truncate">{s.name}</span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] uppercase text-white/75">
                     {s.kind}
                   </span>
                 </div>
-                <div className="text-[12.5px] text-[var(--text-2)] truncate">
+                <div className="text-[0.78125rem] text-[var(--text-2)] truncate">
                   {s.host} / {s.share}
                   {s.username ? ` · ${s.username}` : ''}
                 </div>
@@ -875,7 +875,7 @@ const NetworkSharesPanel: React.FC = () => {
                     pushToast({ kind: 'error', title: t('common.error') });
                   }
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium cursor-pointer ${
+                className={`rounded-full px-3.5 py-1.5 text-[0.8125rem] font-medium cursor-pointer ${
                   s.mounted
                     ? 'bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-white'
                     : 'bg-[var(--accent)] hover:brightness-110 text-white'
@@ -919,10 +919,10 @@ const DockerPanel: React.FC = () => {
             <Box className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-[16px] font-semibold text-white">
+            <div className="text-[1rem] font-semibold text-white">
               {status?.available ? t('settings.dockerHealthy') : t('apps.dockerUnavailable')}
             </div>
-            <div className="text-[13px] text-[var(--text-2)]">
+            <div className="text-[0.8125rem] text-[var(--text-2)]">
               {status?.version
                 ? `${t('settings.dockerVersion')}: ${status.version}`
                 : status?.error || '—'}
@@ -932,7 +932,7 @@ const DockerPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('/apps?tab=containers')}
-          className="rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-2 text-[13.5px] font-medium text-white cursor-pointer"
+          className="rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-2 text-[0.84375rem] font-medium text-white cursor-pointer"
         >
           {t('settings.openContainers')}
         </button>
@@ -961,7 +961,7 @@ const SystemInfoPanel: React.FC<{ info?: SystemInfo }> = ({ info }) => {
   return (
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06]">
       {rows.map(([label, val]) => (
-        <div key={label} className="flex items-center justify-between gap-4 px-5 py-3.5 text-[14px]">
+        <div key={label} className="flex items-center justify-between gap-4 px-5 py-3.5 text-[0.875rem]">
           <span className="text-[var(--text-2)]">{label}</span>
           <span className="text-white font-medium text-right tabular-nums break-all">{val}</span>
         </div>
@@ -980,18 +980,18 @@ const SystemLogsPanel: React.FC = () => {
   return (
     <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <span className="text-[13px] text-[var(--text-2)]">hublo.service</span>
+        <span className="text-[0.8125rem] text-[var(--text-2)]">hublo.service</span>
         <button
           type="button"
           onClick={() => refetch()}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1 text-[12.5px] text-white cursor-pointer"
+          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1 text-[0.78125rem] text-white cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
           {t('common.refresh')}
         </button>
       </div>
       <pre
-        className="h-[46dvh] overflow-auto bg-black/45 p-4 text-[12px] leading-relaxed text-white/80 whitespace-pre-wrap break-all"
+        className="h-[46dvh] overflow-auto bg-black/45 p-4 text-[0.75rem] leading-relaxed text-white/80 whitespace-pre-wrap break-all"
         style={{ fontFamily: 'var(--font-mono)' }}
       >
         {(data?.lines ?? []).join('\n') || t('common.loading')}
@@ -1098,7 +1098,7 @@ const UpdatesPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[14px]">
+      <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06] text-[0.875rem]">
         {[
           [t('settings.running'), data ? `Hublo ${data.currentVersion}` : '—'],
           [t('settings.latestVersion'), latest ? `Hublo ${latest.version}` : '—'],
@@ -1115,7 +1115,7 @@ const UpdatesPanel: React.FC = () => {
               type="button"
               onClick={check}
               disabled={checking || Boolean(installing)}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13.5px] font-medium text-white cursor-pointer disabled:opacity-50 disabled:cursor-default"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.84375rem] font-medium text-white cursor-pointer disabled:opacity-50 disabled:cursor-default"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${checking || isFetching || installing ? 'animate-spin' : ''}`} />
               {t('settings.checkNow')}
@@ -1124,7 +1124,7 @@ const UpdatesPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirm(true)}
-                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13.5px] font-medium text-white cursor-pointer"
+                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-[0.84375rem] font-medium text-white cursor-pointer"
               >
                 {t('settings.installUpdate')}
               </button>
@@ -1133,18 +1133,18 @@ const UpdatesPanel: React.FC = () => {
         </div>
       </div>
 
-      {failed && <p role="alert" className="px-1 text-[13.5px] text-[var(--danger)]">{t('settings.updateFailed')}</p>}
+      {failed && <p role="alert" className="px-1 text-[0.84375rem] text-[var(--danger)]">{t('settings.updateFailed')}</p>}
       {data?.available && !data.installable && (
-        <p className="px-1 text-[13.5px] text-[var(--text-2)]">{t('settings.updateUnavailable')}</p>
+        <p className="px-1 text-[0.84375rem] text-[var(--text-2)]">{t('settings.updateUnavailable')}</p>
       )}
 
       {data?.available && latest && (
         <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5">
-          <a href={latest.url} target="_blank" rel="noreferrer" className="text-[14px] font-medium text-white underline">
+          <a href={latest.url} target="_blank" rel="noreferrer" className="text-[0.875rem] font-medium text-white underline">
             {t('settings.releaseNotes')}
           </a>
           {latest.notes && (
-            <div className="mt-2 max-h-[30dvh] overflow-auto whitespace-pre-wrap break-words text-[13px] text-[var(--text-2)]">
+            <div className="mt-2 max-h-[30dvh] overflow-auto whitespace-pre-wrap break-words text-[0.8125rem] text-[var(--text-2)]">
               {latest.notes}
             </div>
           )}

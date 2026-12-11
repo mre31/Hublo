@@ -6,7 +6,7 @@ import { formatBytesCompact, formatRate } from '../../lib/format';
 import { barColor } from '../../lib/level';
 
 const Empty: React.FC<{ text: string }> = ({ text }) => (
-  <div className="p-8 text-center text-[13.5px] text-[var(--text-2)]">{text}</div>
+  <div className="p-8 text-center text-[0.84375rem] text-[var(--text-2)]">{text}</div>
 );
 
 const RowIcon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -28,8 +28,8 @@ export const DiskList: React.FC<{ disks: DiskUsage[] }> = ({ disks }) => {
             <HardDrive className="h-3.5 w-3.5" />
           </RowIcon>
           <div className="min-w-0">
-            <div className="text-[14px] font-medium text-white/92 truncate">{disk.mountpoint}</div>
-            <div className="text-[11.5px] text-[var(--text-3)] truncate">
+            <div className="text-[0.875rem] font-medium text-white/92 truncate">{disk.mountpoint}</div>
+            <div className="text-[0.71875rem] text-[var(--text-3)] truncate">
               {disk.device} · {disk.filesystem}
             </div>
           </div>
@@ -42,10 +42,10 @@ export const DiskList: React.FC<{ disks: DiskUsage[] }> = ({ disks }) => {
             />
           </div>
           <div className="text-right tabular-nums">
-            <div className="text-[13px] text-[var(--text-2)]">
+            <div className="text-[0.8125rem] text-[var(--text-2)]">
               {formatBytesCompact(disk.used)} / {formatBytesCompact(disk.total)}
             </div>
-            <div className="text-[11.5px] text-[var(--text-3)]">
+            <div className="text-[0.71875rem] text-[var(--text-3)]">
               {t('widget.left', { value: formatBytesCompact(Math.max(0, disk.total - disk.used)) })}
             </div>
           </div>
@@ -66,17 +66,17 @@ export const InterfaceList: React.FC<{ interfaces: NetworkInterface[] }> = ({ in
           <Network className="h-3.5 w-3.5" />
         </RowIcon>
         <div className="min-w-0">
-          <div className="text-[14px] font-medium text-white/92 truncate">{iface.name}</div>
-          <div className="text-[11.5px] text-[var(--text-3)] break-all select-text">
+          <div className="text-[0.875rem] font-medium text-white/92 truncate">{iface.name}</div>
+          <div className="text-[0.71875rem] text-[var(--text-3)] break-all select-text">
             {iface.addresses.length > 0 ? iface.addresses.join(' · ') : t('usage.noAddress')}
           </div>
           {iface.mac && (
-            <div className="text-[11.5px] text-[var(--text-3)] select-text">MAC {iface.mac}</div>
+            <div className="text-[0.71875rem] text-[var(--text-3)] select-text">MAC {iface.mac}</div>
           )}
         </div>
       </div>
       <div className="ml-auto shrink-0 text-right tabular-nums">
-        <div className="flex items-center justify-end gap-3 text-[13px] text-[var(--text-2)]">
+        <div className="flex items-center justify-end gap-3 text-[0.8125rem] text-[var(--text-2)]">
           <span className="flex items-center gap-1" title={t('widget.down')}>
             <ArrowDown className="h-3 w-3 text-emerald-400" aria-label={t('widget.down')} />
             {formatRate(iface.rxBytesPerSec)}
@@ -86,7 +86,7 @@ export const InterfaceList: React.FC<{ interfaces: NetworkInterface[] }> = ({ in
             {formatRate(iface.txBytesPerSec)}
           </span>
         </div>
-        <div className="text-[11.5px] text-[var(--text-3)]">
+        <div className="text-[0.71875rem] text-[var(--text-3)]">
           {t('usage.sinceBoot', {
             down: formatBytesCompact(iface.rxTotalBytes),
             up: formatBytesCompact(iface.txTotalBytes),

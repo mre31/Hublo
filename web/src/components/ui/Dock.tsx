@@ -104,7 +104,7 @@ export const Dock: React.FC = () => {
           return (
             <div key={id} className="relative group flex flex-col items-center shrink-0">
               {/* Tooltip */}
-              <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-medium text-white/95 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 border border-white/10 shadow-lg hidden sm:block">
+              <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[0.6875rem] font-medium text-white/95 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 border border-white/10 shadow-lg hidden sm:block">
                 {label}
               </div>
 

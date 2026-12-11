@@ -166,11 +166,14 @@ export const App: React.FC = () => {
   };
 
   const handleLoggedOut = useCallback(() => {
+    // Keep the wallpaper in use for the login screen: clearing the cache dropped it, and the
+    // wallpaper list cannot be fetched again once signed out.
+    const wallpaper = activeWallpaper;
     qc.clear();
-    qc.setQueryData(['setup-status'], (prev: { wallpaper?: Wallpaper | null } | undefined) => ({ needsSetup: false, setupCodeRequired: false, wallpaper: prev?.wallpaper ?? null }));
+    qc.setQueryData(['setup-status'], { needsSetup: false, setupCodeRequired: false, wallpaper });
     qc.invalidateQueries({ queryKey: ['wallpapers'] });
     navigate('/', { replace: true });
-  }, [qc, navigate]);
+  }, [qc, navigate, activeWallpaper]);
 
   const hasActiveWindow = location.pathname !== '/';
 

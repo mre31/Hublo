@@ -192,6 +192,15 @@ async fn refresh(state: AppState) {
     }
 }
 
+/// Whether the reference names a tag. Docker pulls every tag of a repository when a pull names
+/// none, so a reference stored without one (`nginx`, `localhost:5000/app`) must ask for `latest`.
+fn has_tag(reference: &str) -> bool {
+    reference
+        .rsplit('/')
+        .next()
+        .is_some_and(|name| name.contains(':'))
+}
+
 /// A reference worth asking a registry about: not an image ID and not pinned by digest.
 fn checkable(reference: &str, image_id: &str) -> bool {
     !reference.is_empty()
@@ -396,9 +405,11 @@ async fn perform(state: &AppState, name: &str) -> std::result::Result<(), &'stat
     }
 
     set_step(state, name, Step::Pulling);
-    let options = CreateImageOptionsBuilder::default()
-        .from_image(&reference)
-        .build();
+    let mut options = CreateImageOptionsBuilder::default().from_image(&reference);
+    if !has_tag(&reference) {
+        options = options.tag("latest");
+    }
+    let options = options.build();
     let mut pulling = pull.create_image(Some(options), None, None);
     while let Some(progress) = pulling.next().await {
         progress.map_err(|e| fail("pull_failed")(&e))?;
@@ -699,6 +710,15 @@ fn clean_endpoint(endpoint: &Value, old_id: &str, short: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn has_tag_ignores_registry_ports() {
+        assert!(has_tag("nginx:1.27"));
+        assert!(has_tag("localhost:5000/app:v2"));
+        assert!(!has_tag("nginx"));
+        assert!(!has_tag("localhost:5000/app"));
+        assert!(!has_tag("ghcr.io/owner/app"));
+    }
 
     #[test]
     fn digest_pinned_and_local_references_are_skipped() {

@@ -60,11 +60,11 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: 
         transition={{ duration: 0.4 }}
         className="flex w-full flex-col items-start text-left xl:absolute xl:left-6 xl:top-5 xl:w-[300px]"
       >
-        <p className="text-[14px] text-white/80 tabular-nums desktop-text-shadow">
+        <p className="text-[0.875rem] text-white/80 tabular-nums desktop-text-shadow">
           {date} · {time}
         </p>
         {/* Keeps its height while loading so that nothing below jumps. */}
-        <p className="mt-0.5 min-h-5 text-[13px] text-white/65 desktop-text-shadow">
+        <p className="mt-0.5 min-h-5 text-[0.8125rem] text-white/65 desktop-text-shadow">
           {sentence && `${sentence.charAt(0).toLocaleUpperCase(locale)}${sentence.slice(1)}.`}
         </p>
       </m.div>
@@ -75,7 +75,7 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: 
         transition={{ duration: 0.4 }}
         className="mt-6 xl:mt-0 flex flex-col items-center text-center"
       >
-        <h1 className="text-[30px] sm:text-[40px] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
+        <h1 className="text-[1.875rem] sm:text-[2.5rem] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
           {t(greetingKey(now), { name: user.displayName })}
         </h1>
       </m.header>
