@@ -71,11 +71,11 @@ export const CommandPalette: React.FC = () => {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="hublo-glass-card fixed bottom-[96px] sm:bottom-[108px] left-1/2 -translate-x-1/2 z-30 flex w-[min(340px,calc(100vw-48px))] items-center gap-2 rounded-full px-4 py-2 text-[13px] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+          className="hublo-glass-card fixed bottom-[96px] sm:bottom-[108px] left-1/2 -translate-x-1/2 z-30 flex w-[min(340px,calc(100vw-48px))] items-center gap-2 rounded-full px-4 py-2 text-[0.8125rem] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
         >
           <Search className="h-3.5 w-3.5 shrink-0" />
           <span className="flex-1 truncate text-left">{t('palette.hint')}</span>
-          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[11px]">Ctrl K</kbd>
+          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[0.6875rem]">Ctrl K</kbd>
         </button>
       )}
       <AnimatePresence>
@@ -257,12 +257,12 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 e.preventDefault();
               }
             }}
-            className="w-full bg-transparent py-4 text-[15px] text-white !outline-none"
+            className="w-full bg-transparent py-4 text-[0.9375rem] text-white !outline-none"
           />
         </div>
         <div ref={listRef} id="palette-list" role="listbox" className="max-h-[52dvh] overflow-y-auto p-2">
           {results.length === 0 && (
-            <div className="px-3 py-6 text-center text-[13.5px] text-[var(--text-2)]">{t('palette.empty')}</div>
+            <div className="px-3 py-6 text-center text-[0.84375rem] text-[var(--text-2)]">{t('palette.empty')}</div>
           )}
           {results.map((command, i) => (
             <button
@@ -288,11 +288,11 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center text-white/70">
                 {command.icon}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[14px] text-white/92">{command.label}</span>
+              <span className="min-w-0 flex-1 truncate text-[0.875rem] text-white/92">{command.label}</span>
               {armed === command.id ? (
-                <span className="shrink-0 text-[12px] font-medium text-amber-300">{t('palette.confirm')}</span>
+                <span className="shrink-0 text-[0.75rem] font-medium text-amber-300">{t('palette.confirm')}</span>
               ) : (
-                <span className="shrink-0 text-[12px] text-[var(--text-3)]">{command.hint}</span>
+                <span className="shrink-0 text-[0.75rem] text-[var(--text-3)]">{command.hint}</span>
               )}
             </button>
           ))}

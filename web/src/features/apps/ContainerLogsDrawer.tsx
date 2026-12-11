@@ -72,14 +72,14 @@ export const ContainerLogsDrawer: React.FC<{
             }`}
           />
           <div>
-            <h3 className="text-[16px] font-semibold text-white">{containerName}</h3>
-            <p className="text-[12px] text-[var(--text-2)]">
+            <h3 className="text-[1rem] font-semibold text-white">{containerName}</h3>
+            <p className="text-[0.75rem] text-[var(--text-2)]">
               {connected ? t('apps.logsConnected') : t('apps.logsDisconnected')}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-[12.5px] text-white/85 cursor-pointer">
+          <label className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-[0.78125rem] text-white/85 cursor-pointer">
             <input
               type="checkbox"
               checked={autoScroll}
@@ -91,7 +91,7 @@ export const ContainerLogsDrawer: React.FC<{
           <button
             type="button"
             onClick={() => setLines([])}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[12.5px] text-white/85 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[0.78125rem] text-white/85 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
             {t('terminal.clear')}
@@ -101,7 +101,7 @@ export const ContainerLogsDrawer: React.FC<{
 
       <pre
         ref={preRef}
-        className="h-[58dvh] overflow-auto bg-[#07080b] p-4 text-[12.5px] leading-relaxed text-emerald-100/85 whitespace-pre-wrap break-all"
+        className="h-[58dvh] overflow-auto bg-[#07080b] p-4 text-[0.78125rem] leading-relaxed text-emerald-100/85 whitespace-pre-wrap break-all"
         style={{ fontFamily: 'var(--font-mono)' }}
       >
         {lines.length === 0 ? (

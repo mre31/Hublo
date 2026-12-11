@@ -289,8 +289,20 @@ fn visible_name(entry: &fs::DirEntry) -> Option<String> {
 fn image_format(path: &FsPath) -> Option<image::ImageFormat> {
     image::ImageFormat::from_path(path)
         .ok()
-        .filter(|format| format.can_read())
+        .filter(|format| THUMBNAIL_FORMATS.contains(format))
 }
+
+/// The decoders enabled for `image` in Cargo.toml. `ImageFormat::can_read` reports some formats
+/// as readable even when their decoder is compiled out, which promised thumbnails that never came.
+const THUMBNAIL_FORMATS: [image::ImageFormat; 7] = [
+    image::ImageFormat::Jpeg,
+    image::ImageFormat::Png,
+    image::ImageFormat::WebP,
+    image::ImageFormat::Gif,
+    image::ImageFormat::Bmp,
+    image::ImageFormat::Ico,
+    image::ImageFormat::Tiff,
+];
 
 fn video_format(path: &FsPath) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -1090,7 +1102,8 @@ async fn transfer(state: AppState, data: Transfer, move_source: bool) -> Result<
     // Moves are renames and are prepared under the lock like every other mutation.
     let lock = state.0.file_changes.clone();
     blocking(move || {
-        let dest = dest_loc.open()?.resolve(&dest_path)?;
+        let dest_root = dest_loc.open()?;
+        let dest = dest_root.resolve(&dest_path)?;
         dest.dir()?;
         let mut guard = move_source.then(|| lock.blocking_lock());
         let mut prepared = Vec::new();
@@ -1127,6 +1140,15 @@ async fn transfer(state: AppState, data: Transfer, move_source: bool) -> Result<
         }
         if guard.is_none() {
             guard = Some(lock.blocking_lock());
+            // The destination may have been renamed or trashed while the copy was staged.
+            let current = dest_root.resolve(&dest_path)?;
+            if current.metadata.dev() != dest.metadata.dev()
+                || current.metadata.ino() != dest.metadata.ino()
+            {
+                return Err(AppError::conflict(
+                    "Copy destination changed during transfer",
+                ));
+            }
         }
         let _guard = guard;
         // Either every item lands or none does: undo what was already published on failure.

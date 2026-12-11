@@ -57,15 +57,15 @@ export const LoginScreen: React.FC<{
       >
         <div className="flex flex-col items-center text-center">
           <HubloLogo size={54} className="shadow-[0_12px_30px_rgba(0,0,0,0.45)]" />
-          <h1 className="mt-4 text-[24px] font-semibold tracking-tight text-white">
+          <h1 className="mt-4 text-[1.5rem] font-semibold tracking-tight text-white">
             {t('auth.welcomeBack')}
           </h1>
-          <p className="mt-1.5 text-[14px] text-[var(--text-2)]">{t('auth.subtitle')}</p>
+          <p className="mt-1.5 text-[0.875rem] text-[var(--text-2)]">{t('auth.subtitle')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
           <div>
-            <label htmlFor="login-username" className="block text-[12.5px] font-medium text-[var(--text-2)] mb-1.5 ml-1">
+            <label htmlFor="login-username" className="block text-[0.78125rem] font-medium text-[var(--text-2)] mb-1.5 ml-1">
               {t('auth.username')}
             </label>
             <div className="relative">
@@ -78,14 +78,14 @@ export const LoginScreen: React.FC<{
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-4 py-2.5 text-[14.5px] text-white placeholder:text-[var(--text-3)] outline-none transition-colors"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-4 py-2.5 text-[0.90625rem] text-white placeholder:text-[var(--text-3)] outline-none transition-colors"
                 placeholder="emre"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-[12.5px] font-medium text-[var(--text-2)] mb-1.5 ml-1">
+            <label htmlFor="login-password" className="block text-[0.78125rem] font-medium text-[var(--text-2)] mb-1.5 ml-1">
               {t('auth.password')}
             </label>
             <div className="relative">
@@ -97,14 +97,14 @@ export const LoginScreen: React.FC<{
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-4 py-2.5 text-[14.5px] text-white placeholder:text-[var(--text-3)] outline-none transition-colors"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] pl-10 pr-4 py-2.5 text-[0.90625rem] text-white placeholder:text-[var(--text-3)] outline-none transition-colors"
                 placeholder="••••••••"
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2.5 text-[13px] text-[#ff8980]">
+            <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2.5 text-[0.8125rem] text-[#ff8980]">
               {error}
             </div>
           )}
@@ -112,7 +112,7 @@ export const LoginScreen: React.FC<{
           <button
             type="submit"
             disabled={submitting}
-            className="w-full mt-2 rounded-full bg-[var(--accent)] hover:brightness-110 active:scale-[0.99] py-3 text-[15px] font-semibold text-white shadow-[0_8px_24px_rgba(var(--accent-rgb),0.35)] transition-all cursor-pointer disabled:opacity-50"
+            className="w-full mt-2 rounded-full bg-[var(--accent)] hover:brightness-110 active:scale-[0.99] py-3 text-[0.9375rem] font-semibold text-white shadow-[0_8px_24px_rgba(var(--accent-rgb),0.35)] transition-all cursor-pointer disabled:opacity-50"
           >
             {submitting ? t('auth.signingIn') : t('auth.signIn')}
           </button>

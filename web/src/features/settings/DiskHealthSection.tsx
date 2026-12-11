@@ -34,8 +34,8 @@ const findingKey = (code: string): TranslationKey | null =>
 
 const Metric: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="min-w-0">
-    <div className="text-[11.5px] text-[var(--text-3)]">{label}</div>
-    <div className="text-[13.5px] text-white/90 tabular-nums">{value}</div>
+    <div className="text-[0.71875rem] text-[var(--text-3)]">{label}</div>
+    <div className="text-[0.84375rem] text-white/90 tabular-nums">{value}</div>
   </div>
 );
 
@@ -46,22 +46,22 @@ const DiskCard: React.FC<{ disk: DiskHealth }> = ({ disk }) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[15px] font-medium text-white truncate">{disk.model ?? disk.devPath}</span>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] uppercase text-white/70">
+            <span className="text-[0.9375rem] font-medium text-white truncate">{disk.model ?? disk.devPath}</span>
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] uppercase text-white/70">
               {disk.kind === 'unknown' ? '—' : disk.kind}
             </span>
           </div>
-          <div className="text-[12.5px] text-[var(--text-2)] tabular-nums">
+          <div className="text-[0.78125rem] text-[var(--text-2)] tabular-nums">
             {disk.devPath} · {formatBytes(disk.size)}
           </div>
         </div>
-        <span className={`rounded-full px-3 py-1 text-[12.5px] font-medium ${STATUS_STYLE[disk.status]}`}>
+        <span className={`rounded-full px-3 py-1 text-[0.78125rem] font-medium ${STATUS_STYLE[disk.status]}`}>
           {t(`health.${disk.status}` as TranslationKey)}
         </span>
       </div>
 
       {disk.error ? (
-        <p className="mt-3 text-[13px] text-[var(--text-2)]">{t(`health.err.${disk.error}` as TranslationKey)}</p>
+        <p className="mt-3 text-[0.8125rem] text-[var(--text-2)]">{t(`health.err.${disk.error}` as TranslationKey)}</p>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2.5">
@@ -88,7 +88,7 @@ const DiskCard: React.FC<{ disk: DiskHealth }> = ({ disk }) => {
                 return (
                   <li
                     key={finding.code}
-                    className={`flex items-start gap-2 rounded-xl px-3 py-2 text-[13px] ${STATUS_STYLE[finding.severity]}`}
+                    className={`flex items-start gap-2 rounded-xl px-3 py-2 text-[0.8125rem] ${STATUS_STYLE[finding.severity]}`}
                   >
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{key ? t(key, { value: finding.value ?? '' }) : finding.code}</span>
@@ -97,7 +97,7 @@ const DiskCard: React.FC<{ disk: DiskHealth }> = ({ disk }) => {
               })}
             </ul>
           )}
-          {disk.stale && <p className="mt-2 text-[12px] text-[var(--text-3)]">{t('health.stale')}</p>}
+          {disk.stale && <p className="mt-2 text-[0.75rem] text-[var(--text-3)]">{t('health.stale')}</p>}
         </>
       )}
     </div>
@@ -138,17 +138,17 @@ export const DiskHealthSection: React.FC = () => {
     <section className="mb-6">
       <div className="mb-2.5 flex items-center justify-between gap-3 px-1">
         <div>
-          <h3 className="flex items-center gap-2 text-[16px] font-semibold text-white">
+          <h3 className="flex items-center gap-2 text-[1rem] font-semibold text-white">
             <Activity className="h-4 w-4" />
             {t('health.title')}
           </h3>
-          <p className="text-[12.5px] text-[var(--text-2)]">{t('health.desc')}</p>
+          <p className="text-[0.78125rem] text-[var(--text-2)]">{t('health.desc')}</p>
         </div>
         <button
           type="button"
           disabled={checking}
           onClick={recheck}
-          className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[13px] font-medium text-white cursor-pointer disabled:opacity-60"
+          className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
           {checking ? t('health.checking') : t('health.recheck')}
@@ -156,17 +156,17 @@ export const DiskHealthSection: React.FC = () => {
       </div>
       <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.06]">
         {isLoading ? (
-          <div className="p-6 text-[14px] text-[var(--text-2)]">{t('common.loading')}</div>
+          <div className="p-6 text-[0.875rem] text-[var(--text-2)]">{t('common.loading')}</div>
         ) : !report ? (
-          <div className="p-6 text-[14px] text-[var(--text-2)]">{t('health.failed')}</div>
+          <div className="p-6 text-[0.875rem] text-[var(--text-2)]">{t('health.failed')}</div>
         ) : !report.available ? (
           <div className="p-5">
-            <div className="flex items-center gap-2 text-[14.5px] font-medium text-amber-300">
+            <div className="flex items-center gap-2 text-[0.90625rem] font-medium text-amber-300">
               <AlertTriangle className="h-4 w-4" />
               {t(reasonKeys[report.reason ?? 'failed'][0])}
             </div>
             {reasonKeys[report.reason ?? 'failed'][1] && (
-              <p className="mt-1.5 text-[13px] text-[var(--text-2)]">
+              <p className="mt-1.5 text-[0.8125rem] text-[var(--text-2)]">
                 {t(reasonKeys[report.reason ?? 'failed'][1] as TranslationKey)}
               </p>
             )}

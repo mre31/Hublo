@@ -84,9 +84,9 @@ export const OnboardingScreen: React.FC<{
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <HubloLogo size={34} />
-            <span className="text-[17px] font-semibold tracking-tight text-white">Hublo</span>
+            <span className="text-[1.0625rem] font-semibold tracking-tight text-white">Hublo</span>
           </div>
-          <span className="text-[12.5px] font-medium text-[var(--text-2)] tabular-nums">
+          <span className="text-[0.78125rem] font-medium text-[var(--text-2)] tabular-nums">
             {t('onboarding.step', { current: step, total: 3 })}
           </span>
         </div>
@@ -119,10 +119,10 @@ export const OnboardingScreen: React.FC<{
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <Globe className="h-5 w-5" />
               </div>
-              <h1 className="mt-4 text-[24px] font-semibold tracking-tight text-white">
+              <h1 className="mt-4 text-[1.5rem] font-semibold tracking-tight text-white">
                 {t('onboarding.langTitle')}
               </h1>
-              <p className="mt-1.5 text-[14px] text-[var(--text-2)]">{t('onboarding.langDesc')}</p>
+              <p className="mt-1.5 text-[0.875rem] text-[var(--text-2)]">{t('onboarding.langDesc')}</p>
 
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {(
@@ -144,10 +144,10 @@ export const OnboardingScreen: React.FC<{
                       }`}
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="text-[16px] font-semibold">{item.label}</span>
+                        <span className="text-[1rem] font-semibold">{item.label}</span>
                         {selected && <Check className="h-4 w-4 text-[var(--accent)]" />}
                       </div>
-                      <span className="mt-0.5 text-[12.5px] text-[var(--text-2)]">{item.sub}</span>
+                      <span className="mt-0.5 text-[0.78125rem] text-[var(--text-2)]">{item.sub}</span>
                     </button>
                   );
                 })}
@@ -156,7 +156,7 @@ export const OnboardingScreen: React.FC<{
               <button
                 type="button"
                 onClick={goStep2}
-                className="mt-7 w-full flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-3 text-[15px] font-semibold text-white cursor-pointer transition-all"
+                className="mt-7 w-full flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-3 text-[0.9375rem] font-semibold text-white cursor-pointer transition-all"
               >
                 {t('common.next')}
                 <ArrowRight className="h-4 w-4" />
@@ -178,15 +178,15 @@ export const OnboardingScreen: React.FC<{
                 <UserPlus className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-[24px] font-semibold tracking-tight text-white">
+                <h1 className="text-[1.5rem] font-semibold tracking-tight text-white">
                   {t('onboarding.accountTitle')}
                 </h1>
-                <p className="mt-1 text-[14px] text-[var(--text-2)]">{t('onboarding.accountDesc')}</p>
+                <p className="mt-1 text-[0.875rem] text-[var(--text-2)]">{t('onboarding.accountDesc')}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
-                  <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+                  <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                     {t('onboarding.displayName')}
                   </label>
                   <input
@@ -201,11 +201,11 @@ export const OnboardingScreen: React.FC<{
                       }
                     }}
                     placeholder={t('onboarding.displayNamePlaceholder')}
-                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[14px] text-white outline-none"
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[0.875rem] text-white outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+                  <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                     {t('auth.username')}
                   </label>
                   <input
@@ -214,13 +214,13 @@ export const OnboardingScreen: React.FC<{
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={t('onboarding.usernamePlaceholder')}
-                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[14px] text-white outline-none"
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[0.875rem] text-white outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+                <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                   {t('auth.password')}
                 </label>
                 <input
@@ -230,13 +230,13 @@ export const OnboardingScreen: React.FC<{
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[14px] text-white outline-none"
+                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[0.875rem] text-white outline-none"
                 />
-                <p className="mt-1 ml-2 text-[11.5px] text-[var(--text-3)]">{t('onboarding.passwordHint')}</p>
+                <p className="mt-1 ml-2 text-[0.71875rem] text-[var(--text-3)]">{t('onboarding.passwordHint')}</p>
               </div>
 
               <div>
-                <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+                <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                   {t('onboarding.passwordConfirm')}
                 </label>
                 <input
@@ -246,12 +246,12 @@ export const OnboardingScreen: React.FC<{
                   value={passwordConfirm}
                   onChange={(e) => setPasswordConfirm(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[14px] text-white outline-none"
+                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[0.875rem] text-white outline-none"
                 />
               </div>
 
               {error && (
-                <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2 text-[13px] text-[#ff8980]">
+                <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2 text-[0.8125rem] text-[#ff8980]">
                   {error}
                 </div>
               )}
@@ -260,14 +260,14 @@ export const OnboardingScreen: React.FC<{
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2.5 text-[14px] font-medium text-white/90 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2.5 text-[0.875rem] font-medium text-white/90 cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   {t('common.back')}
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-2.5 text-[14.5px] font-semibold text-white cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-2.5 text-[0.90625rem] font-semibold text-white cursor-pointer"
                 >
                   {t('common.next')}
                   <ArrowRight className="h-4 w-4" />
@@ -290,14 +290,14 @@ export const OnboardingScreen: React.FC<{
                 <Server className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-[24px] font-semibold tracking-tight text-white">
+                <h1 className="text-[1.5rem] font-semibold tracking-tight text-white">
                   {t('onboarding.deviceTitle')}
                 </h1>
-                <p className="mt-1 text-[14px] text-[var(--text-2)]">{t('onboarding.deviceDesc')}</p>
+                <p className="mt-1 text-[0.875rem] text-[var(--text-2)]">{t('onboarding.deviceDesc')}</p>
               </div>
 
               <div>
-                <label className="block text-[12px] text-[var(--text-2)] mb-1.5 ml-1">
+                <label className="block text-[0.75rem] text-[var(--text-2)] mb-1.5 ml-1">
                   {t('onboarding.deviceName')}
                 </label>
                 <input
@@ -307,13 +307,13 @@ export const OnboardingScreen: React.FC<{
                   value={deviceName}
                   onChange={(e) => setDeviceName(e.target.value)}
                   placeholder={t('onboarding.deviceNamePlaceholder')}
-                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[15px] text-white outline-none"
+                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[0.9375rem] text-white outline-none"
                 />
               </div>
 
               {codeRequired && (
                 <div>
-                  <label htmlFor="setup-code" className="block text-[12px] text-[var(--text-2)] mb-1.5 ml-1">
+                  <label htmlFor="setup-code" className="block text-[0.75rem] text-[var(--text-2)] mb-1.5 ml-1">
                     {t('onboarding.setupCode')}
                   </label>
                   <input
@@ -327,16 +327,16 @@ export const OnboardingScreen: React.FC<{
                     aria-describedby="setup-code-hint"
                     value={setupCode}
                     onChange={(e) => setSetupCode(e.target.value)}
-                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[15px] text-white outline-none"
+                    className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-3 text-[0.9375rem] text-white outline-none"
                   />
-                  <p id="setup-code-hint" className="mt-1 ml-2 text-[11.5px] text-[var(--text-2)]">
+                  <p id="setup-code-hint" className="mt-1 ml-2 text-[0.71875rem] text-[var(--text-2)]">
                     {t('onboarding.setupCodeHint')} <code>sudo cat /var/lib/hublo/setup-token</code>
                   </p>
                 </div>
               )}
 
               {error && (
-                <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2 text-[13px] text-[#ff8980]">
+                <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/30 px-3.5 py-2 text-[0.8125rem] text-[#ff8980]">
                   {error}
                 </div>
               )}
@@ -346,7 +346,7 @@ export const OnboardingScreen: React.FC<{
                   type="button"
                   onClick={() => setStep(2)}
                   disabled={submitting}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2.5 text-[14px] font-medium text-white/90 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2.5 text-[0.875rem] font-medium text-white/90 cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   {t('common.back')}
@@ -354,7 +354,7 @@ export const OnboardingScreen: React.FC<{
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-2.5 text-[14.5px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                  className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] hover:brightness-110 py-2.5 text-[0.90625rem] font-semibold text-white cursor-pointer disabled:opacity-50"
                 >
                   <Check className="h-4 w-4" />
                   {t('onboarding.setupComplete')}

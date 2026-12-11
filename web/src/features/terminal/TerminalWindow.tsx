@@ -97,6 +97,12 @@ export const TerminalWindow: React.FC = () => {
 
       cleanupConn = () => {
         disp.dispose();
+        // close() fires onclose later, after a reconnect has already started the next session
+        // and disposed this terminal. Detach first so it cannot touch either.
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onerror = null;
         ws.close();
         wsRef.current = null;
       };
@@ -128,10 +134,10 @@ export const TerminalWindow: React.FC = () => {
       <div className="flex-1 min-h-0 flex flex-col px-5 sm:px-8 pt-6 pb-24">
         <div className="flex flex-wrap items-center justify-between gap-3 pr-10 mb-4">
           <div className="flex items-center gap-3.5">
-            <h1 className="text-[38px] sm:text-[46px] leading-none font-bold tracking-[-0.025em] text-white">
+            <h1 className="text-[2.375rem] sm:text-[2.875rem] leading-none font-bold tracking-[-0.025em] text-white">
               {t('terminal.title')}
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] px-3 py-1 text-[12px] text-white/80">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] px-3 py-1 text-[0.75rem] text-white/80">
               <span
                 className={`h-2 w-2 rounded-full ${
                   status === 'connected'
@@ -153,7 +159,7 @@ export const TerminalWindow: React.FC = () => {
             <button
               type="button"
               onClick={() => termRef.current?.clear()}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[13px] font-medium text-white/90 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 py-1.5 text-[0.8125rem] font-medium text-white/90 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {t('terminal.clear')}
@@ -161,7 +167,7 @@ export const TerminalWindow: React.FC = () => {
             <button
               type="button"
               onClick={connectSession}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[13px] font-medium text-white cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-4 py-1.5 text-[0.8125rem] font-medium text-white cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               {t('terminal.reconnect')}

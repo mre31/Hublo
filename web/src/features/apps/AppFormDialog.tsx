@@ -28,6 +28,17 @@ const POPULAR_SLUGS = [
   'uptime-kuma',
 ];
 
+/** A dashboard-icons slug from an app name: "Pi-hole (Home)" → "pi-hole-home", "Fotoğraflar" → "fotograflar". */
+function slugify(name: string): string {
+  return name
+    .toLocaleLowerCase('en')
+    .replace(/ı/g, 'i')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export const AppFormDialog: React.FC<{
   initial?: App | null;
   containers: Container[];
@@ -43,21 +54,28 @@ export const AppFormDialog: React.FC<{
   const [category, setCategory] = useState(initial?.category ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [iconKind, setIconKind] = useState<AppIcon['kind']>(initial?.icon.kind ?? 'dashboard');
-  const [iconValue, setIconValue] = useState(initial?.icon.value ?? '');
+  // One value per icon kind: switching tabs used to carry a slug into the letter or upload field
+  // (or an upload path into the slug field), and the server rejected the save.
+  const [iconValues, setIconValues] = useState<Partial<Record<AppIcon['kind'], string>>>(() =>
+    initial ? { [initial.icon.kind]: initial.icon.value } : {},
+  );
+  const iconValue = iconValues[iconKind] ?? '';
+  const setIconValue = (value: string) => setIconValues((prev) => ({ ...prev, [iconKind]: value }));
   const [healthCheck, setHealthCheck] = useState(initial?.healthCheck ?? true);
   const [healthUrl, setHealthUrl] = useState(initial?.healthUrl ?? '');
   const [containerId, setContainerId] = useState(initial?.containerId ?? '');
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const nameSlug = slugify(name);
   const previewIcon: AppIcon =
-    iconKind === 'dashboard'
-      ? { kind: 'dashboard', value: iconValue || name.toLowerCase().replace(/\s+/g, '-') }
+    iconKind === 'dashboard' && (iconValue || nameSlug)
+      ? { kind: 'dashboard', value: iconValue || nameSlug }
       : iconKind === 'upload'
         ? { kind: 'upload', value: iconValue }
         : iconKind === 'url'
           ? { kind: 'url', value: iconValue }
-          : { kind: 'letter', value: iconValue || name.slice(0, 2) };
+          : { kind: 'letter', value: iconValue || name.trim().slice(0, 2).toUpperCase() };
 
   const suggested = suggestCategory(name, iconKind === 'dashboard' ? iconValue : '', lang);
 
@@ -80,7 +98,7 @@ export const AppFormDialog: React.FC<{
     try {
       const { url: uploadedUrl } = await api.uploadAppIcon(file);
       setIconKind('upload');
-      setIconValue(uploadedUrl);
+      setIconValues((prev) => ({ ...prev, upload: uploadedUrl }));
     } catch (error) {
       pushToast({ kind: 'error', title: error instanceof ApiError ? error.message : t('common.error') });
     } finally {
@@ -128,17 +146,17 @@ export const AppFormDialog: React.FC<{
         <div className="px-6 pt-6 pb-4 border-b border-[var(--border)] flex items-center gap-4">
           <AppIconView icon={shownIcon} name={name || 'App'} size={54} />
           <div>
-            <h2 className="text-[20px] font-semibold text-white">
+            <h2 className="text-[1.25rem] font-semibold text-white">
               {initial ? t('apps.editApp') : t('apps.addApp')}
             </h2>
-            <p className="text-[13px] text-[var(--text-2)]">{url}</p>
+            <p className="text-[0.8125rem] text-[var(--text-2)]">{url}</p>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('apps.name')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('apps.name')}</label>
               <input
                 type="text"
                 required
@@ -146,11 +164,11 @@ export const AppFormDialog: React.FC<{
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Jellyfin"
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('apps.category')}</label>
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('apps.category')}</label>
               <input
                 type="text"
                 value={category}
@@ -159,7 +177,7 @@ export const AppFormDialog: React.FC<{
                 placeholder={
                   suggested ? t('apps.categoryAuto', { name: suggested }) : t('apps.categoryPlaceholder')
                 }
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
               />
               <datalist id="app-categories">
                 {categoryNames(lang).map((option) => (
@@ -170,32 +188,32 @@ export const AppFormDialog: React.FC<{
           </div>
 
           <div>
-            <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('apps.url')}</label>
+            <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('apps.url')}</label>
             <input
               type="url"
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="http://192.168.1.24:8096"
-              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">{t('apps.description')}</label>
+            <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">{t('apps.description')}</label>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[14px] text-white outline-none"
+              className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.875rem] text-white outline-none"
             />
           </div>
 
           {/* Icon picker */}
           <div className="rounded-2xl bg-[var(--surface-1)] border border-[var(--border)] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-white/90">{t('apps.icon')}</span>
-              <div className="flex items-center rounded-full bg-black/30 p-0.5 border border-[var(--border)]">
+              <span className="text-[0.8125rem] font-medium text-white/90">{t('apps.icon')}</span>
+              <div className="flex max-w-full items-center overflow-x-auto no-scrollbar rounded-full bg-black/30 p-0.5 border border-[var(--border)]">
                 {(
                   [
                     ['dashboard', t('apps.iconDashboard')],
@@ -209,9 +227,11 @@ export const AppFormDialog: React.FC<{
                     type="button"
                     onClick={() => {
                       setIconKind(k);
-                      if (k === 'letter' && !iconValue) setIconValue(name.slice(0, 2).toUpperCase());
+                      if (k === 'letter' && !iconValues.letter) {
+                        setIconValues((prev) => ({ ...prev, letter: name.trim().slice(0, 2).toUpperCase() }));
+                      }
                     }}
-                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-medium transition-colors cursor-pointer ${
                       iconKind === k ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-2)] hover:text-white'
                     }`}
                   >
@@ -228,7 +248,7 @@ export const AppFormDialog: React.FC<{
                   value={iconValue}
                   onChange={(e) => setIconValue(e.target.value)}
                   placeholder={t('apps.iconSlugPlaceholder')}
-                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                  className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {POPULAR_SLUGS.filter(
@@ -240,7 +260,7 @@ export const AppFormDialog: React.FC<{
                         key={slug}
                         type="button"
                         onClick={() => setIconValue(slug)}
-                        className={`rounded-full px-2.5 py-1 text-[11.5px] border transition-colors cursor-pointer ${
+                        className={`rounded-full px-2.5 py-1 text-[0.71875rem] border transition-colors cursor-pointer ${
                           iconValue === slug
                             ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-white'
                             : 'bg-white/[0.04] border-[var(--border)] text-[var(--text-2)] hover:text-white'
@@ -254,7 +274,7 @@ export const AppFormDialog: React.FC<{
             )}
 
             {iconKind === 'upload' && (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <input
                   ref={fileRef}
                   type="file"
@@ -269,13 +289,13 @@ export const AppFormDialog: React.FC<{
                   type="button"
                   disabled={uploadingIcon}
                   onClick={() => fileRef.current?.click()}
-                  className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[13px] font-medium text-white cursor-pointer"
+                  className="flex items-center gap-2 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[0.8125rem] font-medium text-white cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   {uploadingIcon ? t('common.loading') : t('apps.iconUpload')}
                 </button>
-                <p className="text-[12px] text-[var(--text-2)]">{t('apps.iconUploadFormats')}</p>
-                {iconValue && <span className="text-[12px] text-[var(--text-2)] truncate">{iconValue}</span>}
+                <p className="text-[0.75rem] text-[var(--text-2)]">{t('apps.iconUploadFormats')}</p>
+                {iconValue && <span className="text-[0.75rem] text-[var(--text-2)] truncate">{iconValue}</span>}
               </div>
             )}
 
@@ -285,7 +305,7 @@ export const AppFormDialog: React.FC<{
                 value={iconValue}
                 onChange={(e) => setIconValue(e.target.value)}
                 placeholder={t('apps.iconUrlPlaceholder')}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
               />
             )}
 
@@ -296,7 +316,7 @@ export const AppFormDialog: React.FC<{
                 value={iconValue}
                 onChange={(e) => setIconValue(e.target.value.toUpperCase())}
                 placeholder={t('apps.iconLetterPlaceholder')}
-                className="w-32 rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none uppercase"
+                className="w-32 rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none uppercase"
               />
             )}
           </div>
@@ -304,7 +324,7 @@ export const AppFormDialog: React.FC<{
           {/* Health check + Container link */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
             <div className="flex items-center justify-between rounded-2xl bg-[var(--surface-1)] border border-[var(--border)] px-4 py-2.5">
-              <span className="text-[13.5px] text-white/90">{t('apps.healthCheck')}</span>
+              <span className="text-[0.84375rem] text-white/90">{t('apps.healthCheck')}</span>
               <button
                 type="button"
                 role="switch"
@@ -323,7 +343,7 @@ export const AppFormDialog: React.FC<{
             </div>
 
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                 {t('apps.linkedContainer')}
               </label>
               <Select
@@ -344,7 +364,7 @@ export const AppFormDialog: React.FC<{
 
           {healthCheck && (
             <div>
-              <label className="block text-[12px] text-[var(--text-2)] mb-1 ml-1">
+              <label className="block text-[0.75rem] text-[var(--text-2)] mb-1 ml-1">
                 {t('apps.healthUrl')}
               </label>
               <input
@@ -352,7 +372,7 @@ export const AppFormDialog: React.FC<{
                 value={healthUrl}
                 onChange={(e) => setHealthUrl(e.target.value)}
                 placeholder={url}
-                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[13.5px] text-white outline-none"
+                className="w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2 text-[0.84375rem] text-white outline-none"
               />
             </div>
           )}
@@ -362,14 +382,14 @@ export const AppFormDialog: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[14px] text-white/85 cursor-pointer"
+            className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[0.875rem] text-white/85 cursor-pointer"
           >
             {t('common.cancel')}
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[14px] font-medium text-white cursor-pointer disabled:opacity-50"
+            className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[0.875rem] font-medium text-white cursor-pointer disabled:opacity-50"
           >
             {saving ? t('common.saving') : t('common.save')}
           </button>

@@ -54,9 +54,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   {toast.kind === 'upload' && <UploadCloud className="h-4 w-4 text-[var(--accent)]" />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] font-medium truncate">{toast.title}</div>
+                  <div className="text-[0.84375rem] font-medium truncate">{toast.title}</div>
                   {toast.subtitle && (
-                    <div className="text-[12px] text-[var(--text-2)] truncate mt-0.5">{toast.subtitle}</div>
+                    <div className="text-[0.75rem] text-[var(--text-2)] truncate mt-0.5">{toast.subtitle}</div>
                   )}
                   {typeof toast.progress === 'number' && (
                     <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">

@@ -11,6 +11,7 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.login1.power-off-ignore-inhibit",
         "org.freedesktop.udisks2.filesystem-mount",
         "org.freedesktop.udisks2.filesystem-mount-other-seat",
+        "org.freedesktop.udisks2.filesystem-unmount-others",
         "org.freedesktop.udisks2.eject-media",
         "org.freedesktop.udisks2.power-off-drive"
     ];

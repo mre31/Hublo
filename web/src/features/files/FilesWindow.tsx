@@ -74,7 +74,8 @@ function parseRoute(splat?: string): { view: SpecialView; path: string } {
   if (!clean) return { view: 'dir', path: '/home' };
   if (clean === '__recents') return { view: 'recents', path: '/home' };
   if (clean === '__trash') return { view: 'trash', path: '/home' };
-  return { view: 'dir', path: '/' + decodeURIComponent(clean) };
+  // React Router has already decoded the splat; decoding again broke names containing '%'.
+  return { view: 'dir', path: '/' + clean };
 }
 
 function encodeRoute(view: SpecialView, path: string): string {
@@ -100,19 +101,16 @@ export const FilesWindow: React.FC = () => {
   const goTo = useCallback(
     (nextView: SpecialView, nextPath = '/home') => {
       const target = encodeRoute(nextView, nextPath);
-      setHistory((prev) => {
-        const sliced = prev.slice(0, historyIndex + 1);
-        if (sliced[sliced.length - 1] === target) return sliced;
-        const next = [...sliced, target];
-        setHistoryIndex(next.length - 1);
-        return next;
-      });
+      const sliced = history.slice(0, historyIndex + 1);
+      const next = sliced[sliced.length - 1] === target ? sliced : [...sliced, target];
+      setHistory(next);
+      setHistoryIndex(next.length - 1);
       setSelectedPaths(new Set());
       setSearchQuery('');
       setMobileSidebarOpen(false);
       navigate(target);
     },
-    [historyIndex, navigate],
+    [history, historyIndex, navigate],
   );
 
   const canBack = historyIndex > 0;
@@ -122,6 +120,8 @@ export const FilesWindow: React.FC = () => {
     if (!canBack) return;
     const idx = historyIndex - 1;
     setHistoryIndex(idx);
+    setSelectedPaths(new Set());
+    setSearchQuery('');
     navigate(history[idx]);
   };
 
@@ -129,6 +129,8 @@ export const FilesWindow: React.FC = () => {
     if (!canForward) return;
     const idx = historyIndex + 1;
     setHistoryIndex(idx);
+    setSelectedPaths(new Set());
+    setSearchQuery('');
     navigate(history[idx]);
   };
 
@@ -206,6 +208,7 @@ export const FilesWindow: React.FC = () => {
     qc.invalidateQueries({ queryKey: ['file-recents'] });
     qc.invalidateQueries({ queryKey: ['file-favorites'] });
     qc.invalidateQueries({ queryKey: ['file-locations'] });
+    qc.invalidateQueries({ queryKey: ['file-search'] });
   }, [qc]);
 
   // Close menus on outside click
@@ -563,7 +566,7 @@ export const FilesWindow: React.FC = () => {
   const sidebarContent = (
     <div className="flex flex-col h-full select-none">
       <div className="px-4 pt-6 pb-4 flex items-center justify-between">
-        <h1 className="text-[42px] leading-none font-bold tracking-[-0.025em] text-white">
+        <h1 className="text-[2.625rem] leading-none font-bold tracking-[-0.025em] text-white">
           {t('files.title')}
         </h1>
         <button
@@ -605,7 +608,7 @@ export const FilesWindow: React.FC = () => {
         {/* Favorites */}
         {favorites.length > 0 && (
           <div>
-            <div className="px-2.5 mb-1.5 text-[12px] font-medium text-[var(--text-3)]">
+            <div className="px-2.5 mb-1.5 text-[0.75rem] font-medium text-[var(--text-3)]">
               {t('files.favorites')}
             </div>
             <div className="space-y-0.5">
@@ -627,7 +630,7 @@ export const FilesWindow: React.FC = () => {
 
         {/* Network devices */}
         <div>
-          <div className="px-2.5 mb-1.5 flex items-center justify-between text-[12px] font-medium text-[var(--text-3)]">
+          <div className="px-2.5 mb-1.5 flex items-center justify-between text-[0.75rem] font-medium text-[var(--text-3)]">
             <span className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-sky-400" />
               {t('files.networkDevices')}
@@ -657,14 +660,14 @@ export const FilesWindow: React.FC = () => {
         {/* External storage */}
         {externalLocs.length > 0 && (
           <div>
-            <div className="px-2.5 mb-1.5 text-[12px] font-medium text-[var(--text-3)]">
+            <div className="px-2.5 mb-1.5 text-[0.75rem] font-medium text-[var(--text-3)]">
               {t('files.externalStorage')}
             </div>
             <div className="space-y-0.5">
               {externalLocs.map((loc) => (
                 <div
                   key={loc.id}
-                  className={`group flex items-center justify-between rounded-[10px] px-2.5 h-9 text-[13.5px] transition-colors ${
+                  className={`group flex items-center justify-between rounded-[10px] px-2.5 h-9 text-[0.84375rem] transition-colors ${
                     view === 'dir' && currentPath.startsWith(loc.path)
                       ? 'bg-[var(--surface-3)] text-white border border-white/[0.08]'
                       : 'text-white/75 hover:bg-white/[0.06] hover:text-white'
@@ -788,7 +791,7 @@ export const FilesWindow: React.FC = () => {
                 <ChevronRight className="h-4 w-4" />
               </button>
 
-              <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[13.5px] min-w-0 ml-1 overflow-x-auto no-scrollbar">
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[0.84375rem] min-w-0 ml-1 overflow-x-auto no-scrollbar">
                 {breadcrumbs.map((crumb, i) => {
                   const isLast = i === breadcrumbs.length - 1;
                   return (
@@ -827,7 +830,7 @@ export const FilesWindow: React.FC = () => {
                       setNewFolderName('');
                       setNewFolderOpen(true);
                     }}
-                    className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 h-8 text-[13px] font-medium text-white/90 cursor-pointer transition-colors"
+                    className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 h-8 text-[0.8125rem] font-medium text-white/90 cursor-pointer transition-colors"
                   >
                     <FolderPlus className="h-3.5 w-3.5" />
                     <span>{t('files.newFolder')}</span>
@@ -837,7 +840,7 @@ export const FilesWindow: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setUploadMenuOpen((v) => !v)}
-                      className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 h-8 text-[13px] font-medium text-white/90 cursor-pointer transition-colors"
+                      className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--border)] px-3.5 h-8 text-[0.8125rem] font-medium text-white/90 cursor-pointer transition-colors"
                     >
                       <Upload className="h-3.5 w-3.5" />
                       <span>{t('files.upload')}</span>
@@ -850,7 +853,7 @@ export const FilesWindow: React.FC = () => {
                             setUploadMenuOpen(false);
                             fileInputRef.current?.click();
                           }}
-                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/90 hover:bg-white/10 cursor-pointer"
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] text-white/90 hover:bg-white/10 cursor-pointer"
                         >
                           <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
                           {t('files.uploadFiles')}
@@ -861,7 +864,7 @@ export const FilesWindow: React.FC = () => {
                             setUploadMenuOpen(false);
                             folderInputRef.current?.click();
                           }}
-                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/90 hover:bg-white/10 cursor-pointer"
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] text-white/90 hover:bg-white/10 cursor-pointer"
                         >
                           <FolderPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
                           {t('files.uploadFolder')}
@@ -878,7 +881,7 @@ export const FilesWindow: React.FC = () => {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder={t('files.searchPlaceholder')}
-                      className="h-8 w-[140px] sm:w-[170px] rounded-full bg-[var(--surface-1)] border border-[var(--border)] focus:border-[var(--accent)] pl-8 pr-7 text-[13px] text-white placeholder:text-white/35 outline-none transition-colors"
+                      className="h-8 w-[140px] sm:w-[170px] rounded-full bg-[var(--surface-1)] border border-[var(--border)] focus:border-[var(--accent)] pl-8 pr-7 text-[0.8125rem] text-white placeholder:text-white/35 outline-none transition-colors"
                     />
                     {searchQuery && (
                       <button
@@ -897,7 +900,7 @@ export const FilesWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEmptyTrashConfirm(true)}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/25 border border-[var(--danger)]/30 px-3.5 h-8 text-[13px] font-medium text-[#ff847b] cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/25 border border-[var(--danger)]/30 px-3.5 h-8 text-[0.8125rem] font-medium text-[#ff847b] cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t('files.emptyTrashAction')}
@@ -962,12 +965,12 @@ export const FilesWindow: React.FC = () => {
                               }
                               setSortMenuOpen(false);
                             }}
-                            className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-[13px] cursor-pointer ${
+                            className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-[0.8125rem] cursor-pointer ${
                               sortKey === key ? 'bg-[var(--accent-soft)] text-white font-medium' : 'text-white/80 hover:bg-white/10'
                             }`}
                           >
                             <span>{label}</span>
-                            {sortKey === key && <span className="text-[11px]">{sortAsc ? '↑' : '↓'}</span>}
+                            {sortKey === key && <span className="text-[0.6875rem]">{sortAsc ? '↑' : '↓'}</span>}
                           </button>
                         ))}
                         <div className="my-1 border-t border-[var(--border)]" />
@@ -977,7 +980,7 @@ export const FilesWindow: React.FC = () => {
                             setShowHidden((v) => !v);
                             setSortMenuOpen(false);
                           }}
-                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-[13px] text-white/80 hover:bg-white/10 cursor-pointer"
+                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-[0.8125rem] text-white/80 hover:bg-white/10 cursor-pointer"
                         >
                           <span>{t('files.showHidden')}</span>
                           <span className={`h-2 w-2 rounded-full ${showHidden ? 'bg-[var(--accent)]' : 'bg-white/20'}`} />
@@ -992,7 +995,7 @@ export const FilesWindow: React.FC = () => {
 
           {/* Clipboard banner */}
           {clipboard && view === 'dir' && (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/35 px-4 py-2 text-[13px]">
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/35 px-4 py-2 text-[0.8125rem]">
               <span className="text-white/90">
                 {t('files.clipboardReady', {
                   count: clipboard.paths.length,
@@ -1003,7 +1006,7 @@ export const FilesWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePaste}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1 text-[12.5px] font-medium text-white cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1 text-[0.78125rem] font-medium text-white cursor-pointer"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
                   {t('files.pasteHere', { count: clipboard.paths.length })}
@@ -1011,7 +1014,7 @@ export const FilesWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setClipboard(null)}
-                  className="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-[12.5px] text-white/80 cursor-pointer"
+                  className="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-[0.78125rem] text-white/80 cursor-pointer"
                 >
                   {t('files.clearClipboard')}
                 </button>
@@ -1049,7 +1052,7 @@ export const FilesWindow: React.FC = () => {
             {isDragOver && (
               <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-[22px] border-2 border-dashed border-[var(--accent)] bg-black/75 backdrop-blur-sm">
                 <Upload className="h-10 w-10 text-[var(--accent)]" />
-                <p className="mt-3 text-[16px] font-semibold text-white">{t('files.dropToUpload')}</p>
+                <p className="mt-3 text-[1rem] font-semibold text-white">{t('files.dropToUpload')}</p>
               </div>
             )}
 
@@ -1058,7 +1061,7 @@ export const FilesWindow: React.FC = () => {
               trashItems.length === 0 ? (
                 <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-[var(--text-3)]">
                   <Trash2 className="h-10 w-10 mb-3 opacity-40" />
-                  <p className="text-[15px]">{t('files.emptyTrash')}</p>
+                  <p className="text-[0.9375rem]">{t('files.emptyTrash')}</p>
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -1074,8 +1077,8 @@ export const FilesWindow: React.FC = () => {
                           <FileTypeGlyph filename={item.name} size={32} className="shrink-0" />
                         )}
                         <div className="min-w-0">
-                          <div className="text-[14px] font-medium text-white truncate">{item.name}</div>
-                          <div className="text-[12px] text-[var(--text-3)] truncate">
+                          <div className="text-[0.875rem] font-medium text-white truncate">{item.name}</div>
+                          <div className="text-[0.75rem] text-[var(--text-3)] truncate">
                             {item.originalPath} · {formatDate(item.deletedAt, lang)}
                           </div>
                         </div>
@@ -1084,7 +1087,7 @@ export const FilesWindow: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleRestoreTrash([item.id])}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[12.5px] font-medium text-white cursor-pointer"
+                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[0.78125rem] font-medium text-white cursor-pointer"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           {t('files.restore')}
@@ -1092,7 +1095,7 @@ export const FilesWindow: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteTrash([item.id])}
-                          className="rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/30 px-3 py-1.5 text-[12.5px] font-medium text-[#ff847b] cursor-pointer"
+                          className="rounded-full bg-[var(--danger-soft)] hover:bg-[var(--danger)]/30 px-3 py-1.5 text-[0.78125rem] font-medium text-[#ff847b] cursor-pointer"
                         >
                           {t('common.delete')}
                         </button>
@@ -1114,7 +1117,7 @@ export const FilesWindow: React.FC = () => {
             ) : entries.length === 0 ? (
               <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-[var(--text-3)]">
                 <FolderSvg size={54} className="opacity-35 mb-3" />
-                <p className="text-[15px]">
+                <p className="text-[0.9375rem]">
                   {searchQuery.trim() ? t('files.noResults') : t('files.emptyFolder')}
                 </p>
               </div>
@@ -1198,15 +1201,15 @@ export const FilesWindow: React.FC = () => {
                             }
                           }}
                           onClick={(e) => e.stopPropagation()}
-                          className="mt-2 w-full rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-center text-[13px] text-white outline-none"
+                          className="mt-2 w-full rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-center text-[0.8125rem] text-white outline-none"
                         />
                       ) : (
-                        <div className="mt-2 text-[13.5px] font-medium text-white/92 text-center leading-snug line-clamp-2 break-words w-full">
+                        <div className="mt-2 text-[0.84375rem] font-medium text-white/92 text-center leading-snug line-clamp-2 break-words w-full">
                           {entry.name}
                         </div>
                       )}
 
-                      <div className="mt-0.5 text-[12px] text-[var(--text-3)] tabular-nums">
+                      <div className="mt-0.5 text-[0.75rem] text-[var(--text-3)] tabular-nums">
                         {entry.kind === 'dir' ? t('files.folder') : formatBytes(entry.size)}
                       </div>
                     </div>
@@ -1216,7 +1219,7 @@ export const FilesWindow: React.FC = () => {
             ) : (
               /* List view */
               <div className="w-full">
-                <div className="grid grid-cols-[1fr_90px_150px_80px] gap-3 px-3 py-2 text-[12px] font-medium text-[var(--text-3)] border-b border-[var(--border)]">
+                <div className="grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 px-3 py-2 text-[0.75rem] font-medium text-[var(--text-3)] border-b border-[var(--border)]">
                   <span>{t('files.name')}</span>
                   <span className="text-right">{t('files.size')}</span>
                   <span className="hidden sm:block text-right">{t('files.modified')}</span>
@@ -1243,7 +1246,7 @@ export const FilesWindow: React.FC = () => {
                           if (!selectedPaths.has(entry.path)) setSelectedPaths(new Set([entry.path]));
                           setContextMenu({ x: e.clientX, y: e.clientY, entry });
                         }}
-                        className={`grid grid-cols-[1fr_90px_150px_80px] gap-3 items-center px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
+                        className={`grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 items-center px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                           selected ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : 'hover:bg-white/[0.05]'
                         }`}
                       >
@@ -1268,19 +1271,19 @@ export const FilesWindow: React.FC = () => {
                                 }
                               }}
                               onClick={(e) => e.stopPropagation()}
-                              className="rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-[13.5px] text-white outline-none"
+                              className="rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-[0.84375rem] text-white outline-none"
                             />
                           ) : (
-                            <span className="text-[14px] text-white/92 truncate">{entry.name}</span>
+                            <span className="text-[0.875rem] text-white/92 truncate">{entry.name}</span>
                           )}
                         </div>
-                        <span className="text-right text-[13px] text-[var(--text-2)] tabular-nums">
+                        <span className="text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
                           {entry.kind === 'dir' ? '—' : formatBytes(entry.size)}
                         </span>
-                        <span className="hidden sm:block text-right text-[12.5px] text-[var(--text-3)] tabular-nums">
+                        <span className="hidden sm:block text-right text-[0.78125rem] text-[var(--text-3)] tabular-nums">
                           {formatDate(entry.modified, lang)}
                         </span>
-                        <span className="hidden md:block text-right text-[12.5px] text-[var(--text-3)] uppercase">
+                        <span className="hidden md:block text-right text-[0.78125rem] text-[var(--text-3)] uppercase">
                           {entry.kind === 'dir' ? t('files.folder') : ext || 'File'}
                         </span>
                       </div>
@@ -1292,7 +1295,7 @@ export const FilesWindow: React.FC = () => {
 
             {/* Bottom-right item counter */}
             <div className="mt-auto flex justify-end pt-6 pointer-events-none">
-              <span className="text-[12.5px] text-[var(--text-2)] tabular-nums">
+              <span className="text-[0.78125rem] text-[var(--text-2)] tabular-nums">
                 {selectedPaths.size > 0
                   ? `${t('files.selectedCount', { count: selectedPaths.size })} · `
                   : ''}
@@ -1311,7 +1314,7 @@ export const FilesWindow: React.FC = () => {
             left: Math.min(contextMenu.x, window.innerWidth - 220),
             top: Math.min(contextMenu.y, window.innerHeight - 280),
           }}
-          className="hublo-popover fixed z-50 w-52 rounded-2xl p-1.5 text-[13.5px] text-white/90"
+          className="hublo-popover fixed z-50 w-52 rounded-2xl p-1.5 text-[0.84375rem] text-white/90"
         >
           {contextMenu.entry ? (
             <>
@@ -1431,7 +1434,7 @@ export const FilesWindow: React.FC = () => {
           ariaLabel={t('files.newFolderTitle')}
         >
           <form onSubmit={handleCreateFolder} className="p-6">
-            <h3 className="text-[18px] font-semibold text-white">{t('files.newFolderTitle')}</h3>
+            <h3 className="text-[1.125rem] font-semibold text-white">{t('files.newFolderTitle')}</h3>
             <input
               type="text"
               autoFocus
@@ -1439,19 +1442,19 @@ export const FilesWindow: React.FC = () => {
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder={t('files.newFolderPlaceholder')}
-              className="mt-4 w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[14.5px] text-white outline-none"
+              className="mt-4 w-full rounded-full bg-[var(--surface-2)] border border-[var(--border)] focus:border-[var(--accent)] px-4 py-2.5 text-[0.90625rem] text-white outline-none"
             />
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNewFolderOpen(false)}
-                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[13.5px] text-white/85 cursor-pointer"
+                className="rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-4 py-2 text-[0.84375rem] text-white/85 cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
-                className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[13.5px] font-medium text-white cursor-pointer"
+                className="rounded-full bg-[var(--accent)] hover:brightness-110 px-5 py-2 text-[0.84375rem] font-medium text-white cursor-pointer"
               >
                 {t('common.create')}
               </button>
@@ -1493,7 +1496,7 @@ const SidebarRow: React.FC<{
   <button
     type="button"
     onClick={onClick}
-    className={`w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 h-9 text-[13.5px] transition-colors cursor-pointer ${
+    className={`w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 h-9 text-[0.84375rem] transition-colors cursor-pointer ${
       active
         ? 'bg-[var(--surface-3)] text-white font-medium border border-white/[0.08]'
         : 'text-white/75 hover:bg-white/[0.06] hover:text-white border border-transparent'
@@ -1504,7 +1507,7 @@ const SidebarRow: React.FC<{
       <span className="truncate">{label}</span>
     </span>
     {badge !== undefined && (
-      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/75 tabular-nums">
+      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] text-white/75 tabular-nums">
         {badge}
       </span>
     )}
