@@ -133,6 +133,14 @@ async fn install(State(state): State<AppState>) -> Result<StatusCode> {
             "This installation cannot update itself. Run deploy/install.sh once.",
         ));
     }
+    // The updater restores this copy if the new version does not start, so a release that
+    // changed the database cannot leave the previous one stuck with it.
+    crate::db::snapshot(
+        &state.0.db,
+        &state.0.config.data_dir.join(crate::db::PRE_UPDATE),
+    )
+    .await
+    .map_err(|error| AppError::internal(format!("Could not back up the database: {error}")))?;
     // The exact command allowed by deploy/hublo.sudoers.
     let output = Command::new("sudo")
         .args([

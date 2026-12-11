@@ -51,7 +51,7 @@ The built-in wallpaper manifest lives in `server/assets/wallpapers/`. Place the 
 | Module | Responsibility |
 |---|---|
 | `main.rs`, `lib.rs`, `config.rs` | Configuration, router, startup, logging, background work, and SPA fallback |
-| `db.rs`, `migrations/` | SQLite connection pool, WAL mode, and embedded migrations |
+| `db.rs`, `migrations/` | SQLite connection pool, WAL mode, and embedded migrations. Migrations must stay additive (new tables or nullable columns): an older binary starts on a newer database and ignores what it does not know. A self-update copies the database to `hublo.db.pre-update` first and puts it back if the new version fails its health check. |
 | `auth.rs`, `security.rs`, `error.rs` | Setup code, Argon2 passwords, session keys, WebSocket revocation, host checks, security headers, and API errors |
 | `routes/system.rs`, `services/usage.rs` | System details, usage samples, power actions, and logs |
 | `routes/settings.rs`, `routes/apps.rs`, `services/media.rs` | Settings, media assets, application shortcuts, and cached HTTP health checks |

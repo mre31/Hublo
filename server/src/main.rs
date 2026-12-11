@@ -22,7 +22,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let config = Config::load()?;
     if argument == Some("--self-update") {
-        return hublo::self_update(config.listen).await;
+        return hublo::self_update(config.listen, &config.data_dir).await;
     }
     if argument == Some("--print-install-config") {
         config.validate_mdns_name()?;

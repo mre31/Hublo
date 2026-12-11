@@ -5,7 +5,10 @@
 
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
-    os::unix::{fs::PermissionsExt, process::CommandExt},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        process::CommandExt,
+    },
     path::Path,
     process::Command,
     time::{Duration, Instant},
@@ -153,10 +156,49 @@ fn previous(target: &Path) -> std::path::PathBuf {
 }
 
 fn restart() -> anyhow::Result<()> {
+    systemctl("restart")
+}
+
+fn systemctl(action: &str) -> anyhow::Result<()> {
     let status = Command::new("systemctl")
-        .args(["restart", "hublo.service"])
+        .args([action, "hublo.service"])
         .status()?;
-    ensure!(status.success(), "could not restart hublo.service");
+    ensure!(status.success(), "could not {action} hublo.service");
+    Ok(())
+}
+
+/// Puts back the copy the service took before the update, so the previous version gets the
+/// database it knew. Writes made by the failed version in the meantime are dropped with it.
+/// Only a copy taken within the last hour counts: an older one belongs to an earlier update.
+fn restore_database(data_dir: &Path, backup: &Path) -> anyhow::Result<()> {
+    let Ok(metadata) = std::fs::symlink_metadata(backup) else {
+        return Ok(());
+    };
+    ensure!(
+        metadata.is_file(),
+        "{} is not a regular file",
+        backup.display()
+    );
+    let age = metadata.modified()?.elapsed().unwrap_or_default();
+    if age > Duration::from_secs(60 * 60) {
+        return Ok(());
+    }
+    let database = data_dir.join("hublo.db");
+    let current = std::fs::metadata(&database)?;
+    let staged = data_dir.join("hublo.db.restoring");
+    std::fs::copy(backup, &staged)?;
+    std::os::unix::fs::chown(&staged, Some(current.uid()), Some(current.gid()))?;
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600))?;
+    // The write-ahead log belongs to the database being replaced and must not be applied to
+    // the restored copy.
+    for suffix in ["-wal", "-shm"] {
+        match std::fs::remove_file(data_dir.join(format!("hublo.db{suffix}"))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
+    std::fs::rename(&staged, &database)?;
+    std::fs::remove_file(backup)?;
     Ok(())
 }
 
@@ -192,7 +234,7 @@ async fn healthy(listen: SocketAddr, version: &str) -> bool {
 }
 
 /// Runs as root from `hublo-update.service`.
-pub async fn self_update(listen: SocketAddr) -> anyhow::Result<()> {
+pub async fn self_update(listen: SocketAddr, data_dir: &Path) -> anyhow::Result<()> {
     ensure!(
         rustix::process::getuid().is_root(),
         "--self-update must run as root"
@@ -206,11 +248,20 @@ pub async fn self_update(listen: SocketAddr) -> anyhow::Result<()> {
     println!("Updating Hublo {CURRENT} to {version}");
     let target = Path::new(BINARY);
     install(&client, &release, target).await?;
+    let backup = data_dir.join(crate::db::PRE_UPDATE);
     if restart().is_ok() && healthy(listen, version).await {
         println!("Hublo {version} is running");
+        let _ = std::fs::remove_file(&backup);
         return Ok(());
     }
     std::fs::rename(previous(target), target)?;
+    systemctl("stop")?;
+    if let Err(error) = restore_database(data_dir, &backup) {
+        eprintln!(
+            "Could not restore the database from {}: {error:#}",
+            backup.display()
+        );
+    }
     restart()?;
     bail!("Hublo {version} did not start; restored {CURRENT}")
 }
@@ -273,5 +324,30 @@ mod tests {
             .unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), SCRIPT);
         assert_eq!(std::fs::read_to_string(previous(&target)).unwrap(), "old");
+    }
+
+    #[test]
+    fn restores_the_database_and_drops_its_log() {
+        let directory = tempfile::tempdir().unwrap();
+        let data = directory.path();
+        let backup = data.join(crate::db::PRE_UPDATE);
+        std::fs::write(data.join("hublo.db"), "new").unwrap();
+        std::fs::write(data.join("hublo.db-wal"), "new log").unwrap();
+        std::fs::write(&backup, "old").unwrap();
+
+        restore_database(data, &backup).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.join("hublo.db")).unwrap(),
+            "old"
+        );
+        assert!(!data.join("hublo.db-wal").exists());
+        assert!(!backup.exists());
+
+        // Without a copy there is nothing to restore and the database is left alone.
+        restore_database(data, &backup).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.join("hublo.db")).unwrap(),
+            "old"
+        );
     }
 }
