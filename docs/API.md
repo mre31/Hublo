@@ -69,6 +69,21 @@ type Usage = {
   gpu: null | { name: string; percent: number; memoryUsed: number | null; memoryTotal: number | null }
 }
 
+type UsageHistory = {
+  available: boolean        // false if history storage is unavailable
+  start: string             // inclusive UTC range start
+  end: string               // exclusive UTC range end, rounded down to the current minute
+  bucketSecs: number        // 60 for 1h, 300 for 24h, 3600 for 7d
+  points: {
+    ts: string              // UTC bucket start, clipped to start at the left edge of the range
+    cpuPercent: number
+    memoryUsed: number      // bytes
+    rxBytesPerSec: number
+    txBytesPerSec: number
+    gpuPercent: number | null
+  }[]
+}
+
 type Settings = {
   language: "tr" | "en"
   wallpaper: string                 // wallpaper id
@@ -184,12 +199,20 @@ The one-time setup code is required while `setupCodeRequired` is true, including
 | GET | `/api/system/info` | | `SystemInfo` |
 | PATCH | `/api/system/device` | `{ deviceName }` | `SystemInfo` |
 | GET | `/api/system/usage` | | `Usage` |
+| GET | `/api/system/usage/history?range=1h\|24h\|7d` | | `UsageHistory` (default `1h`, invalid range → `400 invalid_input`) |
 | WS | `/api/system/usage/stream` | | server pushes `Usage` JSON every 2 s |
 | POST | `/api/system/restart` | | 202 |
 | POST | `/api/system/shutdown` | | 202 |
 | GET | `/api/system/logs?lines=200` | | `{ lines: string[] }` (journal of hublo.service) |
 | GET | `/api/system/update?force=false` | | `{ currentVersion, latest: { version, url, notes, publishedAt } \| null, available, installable, state: "idle" \| "running" \| "failed" }`; the GitHub lookup is cached for 1 h (30 s with `force`); 502 `update_check_failed` |
 | POST | `/api/system/update` | | 202, starts `hublo-update.service`; 409 when up to date, 501 when the host cannot update itself |
+
+History averages samples from the live collector within UTC-aligned buckets. The server
+keeps minute averages for 48 hours and 15-minute rollups for 8 days, then serves at
+most 289 points in ascending time order. Empty buckets are omitted and
+`gpuPercent` is `null` in a bucket with no GPU readings. An empty history returns
+`available: true` and `points: []` while the collector gathers data. If history
+storage is unavailable, the endpoint returns `available: false` and `points: []`.
 
 ### Settings & wallpapers
 | Method | Path | Body | Response |

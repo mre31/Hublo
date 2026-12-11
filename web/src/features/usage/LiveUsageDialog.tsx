@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Box, MoreHorizontal, RotateCw, Square, TerminalSquare } from 'lucide-react';
 import { api } from '../../api/client';
-import { ApiError } from '../../api/types';
+import { ApiError, type UsageHistoryRange } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { DialogFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
@@ -14,6 +14,7 @@ import { formatBytesCompact, formatRate } from '../../lib/format';
 import { barColor } from '../../lib/level';
 import { ContainerLogsDrawer } from '../apps/ContainerLogsDrawer';
 import { DiskList, InterfaceList } from './UsageDetails';
+import { UsageHistory } from './UsageHistory';
 
 const TABS = ['cpu', 'memory', 'storage', 'network', 'gpu'] as const;
 type MetricTab = (typeof TABS)[number];
@@ -29,6 +30,7 @@ export const LiveUsageDialog: React.FC = () => {
   const [activeTab, setActiveTab] = useState<MetricTab>(
     () => TABS.find((tab) => tab === searchParams.get('tab')) ?? 'cpu',
   );
+  const [historyRange, setHistoryRange] = useState<UsageHistoryRange>('1h');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [logsTarget, setLogsTarget] = useState<{ id: string; name: string } | null>(null);
 
@@ -40,6 +42,7 @@ export const LiveUsageDialog: React.FC = () => {
   const [resizing, setResizing] = useState(false);
   const resizeTimer = useRef<number | undefined>(undefined);
   const lastHeight = useRef<number | undefined>(undefined);
+  const historySlot = useRef<HTMLDivElement>(null);
   const measurePanel = useCallback((content: HTMLDivElement) => {
     const panel = content.parentElement!;
     const body = panel.parentElement!;
@@ -58,6 +61,7 @@ export const LiveUsageDialog: React.FC = () => {
     update();
     const observer = new ResizeObserver(update);
     observer.observe(content);
+    if (historySlot.current) observer.observe(historySlot.current);
     window.addEventListener('resize', update);
     return () => {
       observer.disconnect();
@@ -184,6 +188,17 @@ export const LiveUsageDialog: React.FC = () => {
               }
               percent={gpu ? gpu.percent : 0}
             />
+          </div>
+
+          <div ref={historySlot} className="flow-root shrink-0">
+            {activeTab !== 'storage' && (
+              <UsageHistory
+                metric={activeTab}
+                range={historyRange}
+                onRangeChange={setHistoryRange}
+                memoryTotal={memTotal}
+              />
+            )}
           </div>
 
           {/* Details of the selected metric: disks, interfaces or containers */}
@@ -337,17 +352,18 @@ const StatCard: React.FC<{
   <button
     type="button"
     onClick={onClick}
-    className={`rounded-[18px] p-4 text-left border transition-all cursor-pointer flex flex-col justify-between min-h-[128px] ${
+    aria-pressed={active}
+    className={`rounded-[18px] p-3 sm:p-4 text-left border transition-all cursor-pointer flex min-w-0 flex-col justify-between min-h-24 sm:min-h-[128px] ${
       active
         ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
         : 'bg-[var(--surface-1)] hover:bg-white/[0.06] border-[var(--border)]'
     }`}
   >
     <div className="text-[0.78125rem] font-medium text-[var(--text-2)]">{label}</div>
-    <div className={`mt-1.5 ${compact ? 'text-[1.1875rem]' : 'text-[1.625rem]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
+    <div className={`mt-1 max-w-full truncate ${compact ? 'text-[1rem] sm:text-[1.1875rem]' : 'text-[1.375rem] sm:text-[1.625rem]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
       {value}
     </div>
-    <div className="mt-3">
+    <div className="mt-2 max-w-full sm:mt-3">
       <div className="text-[0.71875rem] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
       {/* A transfer rate has no ceiling, so the network card keeps the space but draws no bar. */}
       <div

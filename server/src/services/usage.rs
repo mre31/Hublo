@@ -4,22 +4,22 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod history;
+
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sysinfo::{Components, CpuRefreshKind, Disks, Networks, RefreshKind, System};
 use tokio::{process::Command, sync::watch};
 
-use crate::{
-    now,
-    services::{
-        mounts::mount_table,
-        net::{is_link_local, is_virtual_interface},
-    },
+use crate::services::{
+    mounts::mount_table,
+    net::{is_link_local, is_virtual_interface},
 };
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
-    ts: String,
+    ts: DateTime<Utc>,
     cpu: Cpu,
     memory: Capacity,
     storage: Storage,
@@ -139,7 +139,7 @@ impl Sampler {
             .map(|(_, temp)| temp);
         let network = self.network(elapsed);
         Usage {
-            ts: now(),
+            ts: Utc::now(),
             cpu: Cpu {
                 percent: self.system.global_cpu_usage(),
                 threads: self.system.cpus().len(),
@@ -270,7 +270,8 @@ impl Sampler {
     }
 }
 
-pub fn start(sender: watch::Sender<Usage>, mut sampler: Sampler) {
+pub fn start(sender: watch::Sender<Usage>, mut sampler: Sampler, history: Option<history::Store>) {
+    let mut recorder = history.map(history::Recorder::start);
     tokio::spawn(async move {
         let mut tick = tokio::time::interval_at(
             tokio::time::Instant::now() + Duration::from_secs(2),
@@ -290,6 +291,9 @@ pub fn start(sender: watch::Sender<Usage>, mut sampler: Sampler) {
             };
             sampler = next;
             usage.gpu = nvidia.or(amd);
+            if let Some(recorder) = &mut recorder {
+                recorder.record(&usage);
+            }
             sender.send_replace(usage);
         }
     });

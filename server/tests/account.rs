@@ -152,6 +152,86 @@ fn setup_payload(code: Option<String>) -> Value {
 }
 
 #[tokio::test]
+async fn usage_history_is_authenticated_and_a_missing_file_starts_empty() {
+    let fixture = Fixture::new(|_| {}).await;
+    let path = "/api/system/usage/history";
+    assert!(fixture.data().join("usage.db").is_file());
+    let response = fixture
+        .send(request(Method::GET, path).body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    let session = fixture.setup().await;
+    for (query, expected_secs) in [("", 60), ("?range=24h", 300), ("?range=7d", 3600)] {
+        let response = fixture
+            .send(
+                authenticated(Method::GET, &format!("{path}{query}"), &session)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let data = json_body(response).await;
+        assert_eq!(data["available"], true);
+        assert_eq!(data["bucketSecs"], expected_secs);
+        assert_eq!(data["points"], json!([]));
+    }
+
+    let invalid = fixture
+        .send(
+            authenticated(Method::GET, &format!("{path}?range=other"), &session)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(json_body(invalid).await["error"]["code"], "invalid_input");
+}
+
+#[tokio::test]
+async fn broken_usage_history_does_not_prevent_startup_or_live_usage() {
+    for blocked_by_directory in [false, true] {
+        let fixture = Fixture::new(|config| {
+            std::fs::create_dir_all(&config.data_dir).unwrap();
+            let path = config.data_dir.join("usage.db");
+            if blocked_by_directory {
+                std::fs::create_dir(path).unwrap();
+            } else {
+                std::fs::write(path, b"not a SQLite database").unwrap();
+            }
+        })
+        .await;
+        let health = fixture
+            .send(
+                request(Method::GET, "/api/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(health.status(), StatusCode::OK);
+
+        let session = fixture.setup().await;
+        for endpoint in ["/api/system/usage", "/api/system/usage/history"] {
+            let response = fixture
+                .send(
+                    authenticated(Method::GET, endpoint, &session)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let data = json_body(response).await;
+            if endpoint.ends_with("/history") {
+                assert_eq!(data["available"], false);
+                assert_eq!(data["points"], json!([]));
+            } else {
+                assert!(data["cpu"]["percent"].is_number());
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn setup_requires_code_and_consumes_it() {
     let fixture = Fixture::new(|_| {}).await;
     let status = fixture

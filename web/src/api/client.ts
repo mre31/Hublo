@@ -23,6 +23,8 @@ import {
   TrashItem,
   UpdateInfo,
   Usage,
+  UsageHistory,
+  UsageHistoryRange,
   User,
   Wallpaper,
 } from './types';
@@ -448,6 +450,8 @@ export const api = {
   systemInfo: () => request<SystemInfo>('GET', '/system/info'),
   updateDeviceName: (deviceName: string) => request<SystemInfo>('PATCH', '/system/device', { deviceName }),
   systemUsage: () => request<Usage>('GET', '/system/usage'),
+  systemUsageHistory: (range: UsageHistoryRange) =>
+    request<UsageHistory>('GET', `/system/usage/history?range=${range}`),
   restartSystem: () => request<void>('POST', '/system/restart'),
   shutdownSystem: () => request<void>('POST', '/system/shutdown'),
   systemLogs: (lines = 200) => request<{ lines: string[] }>('GET', `/system/logs?lines=${lines}`),

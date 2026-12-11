@@ -25,7 +25,7 @@ use config::Config;
 use error::AppError;
 use routes::{apps, docker, files, settings, smart, storage, system, terminal, update};
 pub use services::update::self_update;
-use services::usage::{Sampler, Usage};
+use services::usage::{Sampler, Usage, history};
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex as AsyncMutex, RwLock, Semaphore, watch};
 use tower_http::{
@@ -60,6 +60,7 @@ struct Inner {
     wallpaper_changes: AsyncMutex<()>,
     app_changes: AsyncMutex<()>,
     usage: watch::Sender<Usage>,
+    usage_history: Option<history::Store>,
     sampler: Mutex<Option<Sampler>>,
     logs: LogBuffer,
     /// Certificate checks are off here only because it probes user-supplied app URLs.
@@ -95,6 +96,7 @@ impl AppState {
         let zip_slots = Arc::new(Semaphore::new(config.files.max_concurrent_zips));
         let (sampler, initial) = tokio::task::spawn_blocking(Sampler::new).await??;
         let (usage, _) = watch::channel(initial);
+        let usage_history = history::Store::open(&config.data_dir.join("usage.db")).await;
         let ffmpeg = std::env::var_os("PATH").and_then(|path| {
             std::env::split_paths(&path)
                 .map(|dir| dir.join("ffmpeg"))
@@ -111,6 +113,7 @@ impl AppState {
             terminal_slots: Arc::new(Semaphore::new(routes::terminal::MAX_TERMINALS)),
             db,
             usage,
+            usage_history,
             logs,
             ffmpeg,
             sampler: Mutex::new(Some(sampler)),
@@ -134,7 +137,7 @@ impl AppState {
 
     pub fn start_background(&self) {
         if let Some(sampler) = self.0.sampler.lock().expect("sampler lock").take() {
-            services::usage::start(self.0.usage.clone(), sampler);
+            services::usage::start(self.0.usage.clone(), sampler, self.0.usage_history.clone());
             apps::start(self.clone());
             services::maintenance::start(self.clone());
         }

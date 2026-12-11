@@ -96,6 +96,25 @@ export type Usage = {
   };
 };
 
+export type UsageHistoryRange = '1h' | '24h' | '7d';
+
+export type UsageHistoryPoint = {
+  ts: string;
+  cpuPercent: number;
+  memoryUsed: number;
+  rxBytesPerSec: number;
+  txBytesPerSec: number;
+  gpuPercent: number | null;
+};
+
+export type UsageHistory = {
+  available: boolean;
+  start: string;
+  end: string;
+  bucketSecs: number;
+  points: UsageHistoryPoint[];
+};
+
 export type WidgetId =
   | 'cpu'
   | 'memory'

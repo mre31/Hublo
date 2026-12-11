@@ -6,6 +6,17 @@ use sqlx::{
 };
 
 pub async fn connect(path: &Path) -> anyhow::Result<SqlitePool> {
+    let pool = open(path, 8).await?;
+    let mut migrator = sqlx::migrate!();
+    // A rollback or a manual downgrade puts an older binary in front of a database that a newer
+    // one has already migrated. Without this the older binary refused to start and systemd kept
+    // restarting it. Migrations therefore have to stay additive, so older code still works.
+    migrator.set_ignore_missing(true);
+    migrator.run(&pool).await?;
+    Ok(pool)
+}
+
+pub async fn open(path: &Path, max_connections: u32) -> anyhow::Result<SqlitePool> {
     let file = tokio::fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -21,17 +32,10 @@ pub async fn connect(path: &Path) -> anyhow::Result<SqlitePool> {
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
-        .max_connections(8)
+    Ok(SqlitePoolOptions::new()
+        .max_connections(max_connections)
         .connect_with(options)
-        .await?;
-    let mut migrator = sqlx::migrate!();
-    // A rollback or a manual downgrade puts an older binary in front of a database that a newer
-    // one has already migrated. Without this the older binary refused to start and systemd kept
-    // restarting it. Migrations therefore have to stay additive, so older code still works.
-    migrator.set_ignore_missing(true);
-    migrator.run(&pool).await?;
-    Ok(pool)
+        .await?)
 }
 
 #[cfg(test)]

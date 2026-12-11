@@ -124,6 +124,13 @@ export async function mockRequest<T>(
   if (method === 'GET' && pathname === '/system/usage') {
     return mockDb.getUsage() as T;
   }
+  if (method === 'GET' && pathname === '/system/usage/history') {
+    const range = sp.get('range') ?? '1h';
+    if (range !== '1h' && range !== '24h' && range !== '7d') {
+      throw new ApiError(400, 'invalid_input', 'Invalid usage history range');
+    }
+    return mockDb.getUsageHistory(range) as T;
+  }
   if (method === 'POST' && (pathname === '/system/restart' || pathname === '/system/shutdown')) {
     return undefined as T;
   }
