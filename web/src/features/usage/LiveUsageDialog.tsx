@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { ApiError, type UsageHistoryRange } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { DialogFrame } from '../../components/ui/WindowFrame';
+import { useEscapeLayer } from '../../components/ui/windowLayers';
 import { useToast } from '../../components/ui/toastContext';
 import { useLiveUsage } from '../../hooks/useUsageStream';
 import { useI18n } from '../../i18n';
@@ -32,6 +33,7 @@ export const LiveUsageDialog: React.FC = () => {
   );
   const [historyRange, setHistoryRange] = useState<UsageHistoryRange>('1h');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  useEscapeLayer(() => setMenuOpenId(null), menuOpenId !== null);
   const [logsTarget, setLogsTarget] = useState<{ id: string; name: string } | null>(null);
 
   // The details panel gets an explicit height so that switching metrics can animate it.
@@ -141,7 +143,7 @@ export const LiveUsageDialog: React.FC = () => {
           </div>
 
           {/* Stat Cards */}
-          <div className="grid shrink-0 grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+          <div className="grid shrink-0 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <StatCard
               active={activeTab === 'cpu'}
               onClick={() => setActiveTab('cpu')}
@@ -353,18 +355,18 @@ const StatCard: React.FC<{
     type="button"
     onClick={onClick}
     aria-pressed={active}
-    className={`rounded-[18px] p-3 sm:p-4 text-left border transition-all cursor-pointer flex min-w-0 flex-col justify-between min-h-24 sm:min-h-[128px] ${
+    className={`rounded-[18px] p-3 sm:p-4 text-left border transition-all cursor-pointer flex min-w-0 flex-col min-h-24 sm:min-h-[128px] ${
       active
         ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
         : 'bg-[var(--surface-1)] hover:bg-white/[0.06] border-[var(--border)]'
     }`}
   >
     <div className="text-[0.78125rem] font-medium text-[var(--text-2)]">{label}</div>
-    <div className={`mt-1 max-w-full truncate ${compact ? 'text-[1rem] sm:text-[1.1875rem]' : 'text-[1.375rem] sm:text-[1.625rem]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
+    <div className={`mt-1 max-w-full wrap-anywhere ${compact ? 'text-[1rem] sm:text-[1.1875rem]' : 'text-[1.375rem] sm:text-[1.625rem]'} leading-tight font-semibold tracking-tight text-white tabular-nums`}>
       {value}
     </div>
-    <div className="mt-2 max-w-full sm:mt-3">
-      <div className="text-[0.71875rem] text-[var(--text-3)] truncate tabular-nums">{subline}</div>
+    <div className="mt-auto max-w-full pt-2 sm:pt-3">
+      <div className="text-[0.71875rem] text-[var(--text-3)] wrap-anywhere tabular-nums">{subline}</div>
       {/* A transfer rate has no ceiling, so the network card keeps the space but draws no bar. */}
       <div
         className={`mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden ${percent == null ? 'invisible' : ''}`}

@@ -1,38 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { createPortal } from 'react-dom';
 import { m, useIsPresent } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
-// Windows and dialogs stack, and Escape closes only the topmost one. With one listener each,
-// the window underneath registered first and closed together with any dialog opened over it.
-const escapeLayers: { current: () => void }[] = [];
-
-function onEscape(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.defaultPrevented) return;
-  const top = escapeLayers[escapeLayers.length - 1];
-  if (!top) return;
-  e.preventDefault();
-  top.current();
-}
-
-function useEscapeLayer(onClose: () => void) {
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  });
-
-  useEffect(() => {
-    const layer = onCloseRef;
-    escapeLayers.push(layer);
-    if (escapeLayers.length === 1) window.addEventListener('keydown', onEscape);
-    return () => {
-      const index = escapeLayers.lastIndexOf(layer);
-      if (index !== -1) escapeLayers.splice(index, 1);
-      if (escapeLayers.length === 0) window.removeEventListener('keydown', onEscape);
-    };
-  }, []);
-}
+import { useEscapeLayer, useFrameFocus } from './windowLayers';
 
 export const WindowFrame: React.FC<{
   onClose: () => void;
@@ -42,10 +14,15 @@ export const WindowFrame: React.FC<{
 }> = ({ onClose, children, className = '', ariaLabel }) => {
   const { t } = useI18n();
 
-  useEscapeLayer(onClose);
+  const isPresent = useIsPresent();
+  const frame = useFrameFocus(isPresent, false);
+  useEscapeLayer(onClose, isPresent);
 
   return (
     <div
+      ref={frame}
+      tabIndex={-1}
+      inert={!isPresent}
       className="fixed inset-0 z-30 flex justify-center items-end md:items-start md:pt-[52px] pointer-events-none"
       role="dialog"
       aria-modal="true"
@@ -95,12 +72,16 @@ export const DialogFrame: React.FC<{
   const { t } = useI18n();
   const isPresent = useIsPresent();
 
-  useEscapeLayer(onClose);
+  const frame = useFrameFocus(isPresent);
+  useEscapeLayer(onClose, isPresent);
 
   // The backdrop must fade out with the dialog. When it was a plain div it stayed fully blurred
   // for the whole exit animation and then vanished in a single frame, which read as a stutter.
   return createPortal(
     <m.div
+      ref={frame}
+      tabIndex={-1}
+      inert={!isPresent}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

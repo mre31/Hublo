@@ -8,6 +8,7 @@ import { api } from '../../api/client';
 import { ApiError } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { useToast } from '../../components/ui/toastContext';
+import { useEscapeLayer, useFrameFocus, useModalOpen } from '../../components/ui/windowLayers';
 import { TranslationKey, useI18n } from '../../i18n';
 
 type Command = {
@@ -64,19 +65,42 @@ export const CommandPalette: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const modalOpen = useModalOpen();
+  const triggerContent = (
+    <>
+      <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+      <span className="hidden flex-1 truncate text-left sm:block">{t('palette.hint')}</span>
+      <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[0.6875rem]">Ctrl K</kbd>
+    </>
+  );
+
   return (
     <>
-      {/* Faded search bar just above the dock, on the home page only. */}
       {pathname === '/' && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="hublo-glass-card fixed bottom-[96px] sm:bottom-[108px] left-1/2 -translate-x-1/2 z-30 flex w-[min(340px,calc(100vw-48px))] items-center gap-2 rounded-full px-4 py-2 text-[0.8125rem] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
-        >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1 truncate text-left">{t('palette.hint')}</span>
-          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[0.6875rem]">Ctrl K</kbd>
-        </button>
+        <>
+          {/* On touch and short screens the trigger stays with the greeting, clear of the app icons. */}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={t('palette.hint')}
+            className="hublo-glass-card flex size-[44px] shrink-0 items-center justify-center rounded-full text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer sm:mt-6 sm:h-auto sm:w-[340px] sm:gap-2 sm:px-4 sm:py-2 sm:text-[0.8125rem] sm:opacity-55 lg:[@media(min-height:761px)]:hidden"
+          >
+            {triggerContent}
+          </button>
+          {/* Portaled: the animated header and desktop would otherwise become its containing block. */}
+          {createPortal(
+            <button
+              type="button"
+              inert={modalOpen}
+              onClick={() => setOpen(true)}
+              aria-label={t('palette.hint')}
+              className="hublo-glass-card fixed bottom-[108px] left-1/2 -translate-x-1/2 z-30 hidden w-[340px] items-center gap-2 rounded-full px-4 py-2 text-[0.8125rem] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer lg:[@media(min-height:761px)]:flex"
+            >
+              {triggerContent}
+            </button>,
+            document.body,
+          )}
+        </>
       )}
       <AnimatePresence>
         {open && <PaletteDialog key="palette" onClose={() => setOpen(false)} />}
@@ -93,7 +117,6 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const [armed, setArmed] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // False while the closing animation plays; the dialog must be inert by then.
   const isPresent = useIsPresent();
@@ -105,26 +128,8 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     retry: false,
   });
 
-  useEffect(() => {
-    if (!isPresent) return;
-    const input = inputRef.current;
-    const previous = document.activeElement;
-    input?.focus();
-    // Capture phase: Escape must not also close the window underneath.
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => {
-      window.removeEventListener('keydown', onEscape, true);
-      input?.blur();
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPresent]);
+  const frame = useFrameFocus(isPresent);
+  useEscapeLayer(onClose, isPresent);
 
   const runContainer = async (id: string, name: string, action: keyof typeof ACTIONS) => {
     pushToast({ kind: 'info', title: t('palette.sent', { name }) });
@@ -208,6 +213,9 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return createPortal(
     <m.div
+      ref={frame}
+      tabIndex={-1}
+      inert={!isPresent}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -232,7 +240,7 @@ const PaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div className="flex items-center gap-3 border-b border-[var(--border)] px-5">
           <Search className="h-4 w-4 shrink-0 text-[var(--text-2)]" />
           <input
-            ref={inputRef}
+            autoFocus
             value={query}
             role="combobox"
             aria-expanded="true"

@@ -17,6 +17,7 @@ import { api } from '../../api/client';
 import { AppStatus, Settings, Usage, User, WidgetId } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { Sparkline } from '../../components/ui/Sparkline';
+import { useModalOpen } from '../../components/ui/windowLayers';
 import { UsageSample, useLiveUsage, useUsageHistory } from '../../hooks/useUsageStream';
 import { useMinuteClock } from '../../hooks/useMinuteClock';
 import { useI18n } from '../../i18n';
@@ -361,6 +362,7 @@ export const DesktopView: React.FC<{
     [groups, t],
   );
 
+  const modalOpen = useModalOpen();
   const activeWidgets = settings.widgets.slice(0, 4);
   const iconPx = ICON_PX[settings.appIconSize] ?? ICON_PX.medium;
   const gapPx = GAP_PX[settings.appSpacing] ?? GAP_PX.normal;
@@ -368,6 +370,7 @@ export const DesktopView: React.FC<{
   return (
     <main
       aria-hidden={hasActiveWindow}
+      inert={hasActiveWindow || modalOpen}
       className={`relative z-10 min-h-dvh w-full flex flex-col items-center px-4 sm:px-8 pt-10 sm:pt-14 pb-44 transition-all duration-300 ${
         hasActiveWindow ? 'scale-[0.97] opacity-0 blur-sm pointer-events-none select-none' : 'opacity-100'
       }`}
