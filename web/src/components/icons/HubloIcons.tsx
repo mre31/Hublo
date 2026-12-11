@@ -1,46 +1,14 @@
 import React, { useId } from 'react';
+import hubloLogo from './hublo.svg';
 
 type IconProps = {
   size?: number;
   className?: string;
 };
 
-export const HubloLogo: React.FC<IconProps> = ({ size = 28, className }) => {
-  const id = useId();
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={`${id}-bg`} x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="var(--accent-strong, #72d24c)" />
-          <stop offset="100%" stopColor="var(--accent-deep, #357c1c)" />
-        </linearGradient>
-        <linearGradient id={`${id}-shine`} x1="32" y1="0" x2="32" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="white" stopOpacity="0.34" />
-          <stop offset="100%" stopColor="white" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${id}-bg)`} />
-      <rect x="3" y="3" width="58" height="29" rx="14" fill={`url(#${id}-shine)`} />
-      <rect x="2.5" y="2.5" width="59" height="59" rx="15.5" stroke="white" strokeOpacity="0.22" />
-      {/* Stylized Hublo 'H' hub node mark */}
-      <path
-        d="M21 18V46M43 18V46M21 32H43"
-        stroke="white"
-        strokeWidth="6.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="32" cy="32" r="5" fill="white" />
-    </svg>
-  );
-};
+export const HubloLogo: React.FC<IconProps> = ({ size = 28, className }) => (
+  <img src={hubloLogo} width={size} height={size} className={className} alt="" draggable={false} />
+);
 
 export const DockHomeIcon: React.FC<IconProps> = ({ size = 56, className }) => {
   const id = useId();

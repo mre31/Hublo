@@ -56,7 +56,7 @@ export const LoginScreen: React.FC<{
         className="hublo-dialog relative z-10 w-full max-w-[400px] rounded-[30px] p-7 sm:p-8"
       >
         <div className="flex flex-col items-center text-center">
-          <HubloLogo size={54} className="shadow-[0_12px_30px_rgba(0,0,0,0.45)]" />
+          <HubloLogo size={54} className="drop-shadow-[0_12px_30px_rgba(0,0,0,0.45)]" />
           <h1 className="mt-4 text-[1.5rem] font-semibold tracking-tight text-white">
             {t('auth.welcomeBack')}
           </h1>
