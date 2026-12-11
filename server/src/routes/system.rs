@@ -21,7 +21,7 @@ use crate::{
     nonempty,
     services::{
         net::{is_link_local, is_virtual_interface},
-        usage::Usage,
+        usage::{Usage, history},
     },
 };
 
@@ -51,11 +51,18 @@ struct LogQuery {
     lines: Option<usize>,
 }
 
+#[derive(Deserialize)]
+struct HistoryQuery {
+    #[serde(default)]
+    range: history::Range,
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/system/info", get(info))
         .route("/system/device", patch(device))
         .route("/system/usage", get(usage))
+        .route("/system/usage/history", get(usage_history))
         .route("/system/usage/stream", get(stream))
         .route("/system/restart", post(restart))
         .route("/system/shutdown", post(shutdown))
@@ -120,6 +127,13 @@ async fn device(
 
 async fn usage(State(state): State<AppState>) -> Json<Usage> {
     Json(state.0.usage.borrow().clone())
+}
+
+async fn usage_history(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<HistoryQuery>,
+) -> Json<history::History> {
+    Json(history::read(state.0.usage_history.as_ref(), query.range).await)
 }
 
 async fn stream(

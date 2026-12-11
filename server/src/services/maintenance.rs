@@ -21,6 +21,11 @@ pub fn start(state: AppState) {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
+            if let Some(history) = &state.0.usage_history
+                && let Err(error) = history.prune(Utc::now().timestamp()).await
+            {
+                tracing::warn!(%error, "could not prune usage history");
+            }
             if let Err(error) = run(&state).await {
                 tracing::warn!(%error, "housekeeping failed");
             }

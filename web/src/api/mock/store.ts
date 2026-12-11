@@ -20,6 +20,8 @@ import {
   SystemInfo,
   TrashItem,
   Usage,
+  UsageHistory,
+  UsageHistoryRange,
   User,
   Wallpaper,
 } from '../types';
@@ -879,6 +881,28 @@ class MockDatabase {
         memoryTotal: 4 * 1024 ** 3,
       },
     };
+  }
+
+  getUsageHistory(range: UsageHistoryRange): UsageHistory {
+    const [hours, bucketSecs] = { '1h': [1, 60], '24h': [24, 300], '7d': [168, 3600] }[range];
+    const end = Math.floor(Date.now() / 60_000) * 60;
+    const start = end - 3600 * hours;
+    const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
+    const points: UsageHistory['points'] = [];
+    for (let ts = Math.floor(start / bucketSecs) * bucketSecs; ts < end; ts += bucketSecs) {
+      const daily = (Math.sin(ts / 13_751) + 1) / 2;
+      const activity = (Math.sin(ts / (bucketSecs * 2.9)) + 1) / 2;
+      const bursts = activity ** 6;
+      points.push({
+        ts: iso(Math.max(ts, start)),
+        cpuPercent: 12 + daily * 17 + activity * 14 + bursts * 25,
+        memoryUsed: Math.round(this.systemInfo.memoryTotal * (0.35 + daily * 0.09 + activity * 0.03)),
+        rxBytesPerSec: Math.round(1_200_000 + daily * 2_000_000 + bursts * 7_800_000),
+        txBytesPerSec: Math.round(300_000 + daily * 550_000 + (1 - activity) ** 4 * 2_400_000),
+        gpuPercent: 4 + daily * 6 + activity * 8 + bursts * 29,
+      });
+    }
+    return { available: true, start: iso(start), end: iso(end), bucketSecs, points };
   }
 
   getContainerStats(): ContainerStats[] {
