@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Accessibility,
@@ -399,6 +399,10 @@ export const SettingsWindow: React.FC<{
     { id: 'system', label: t('settings.tabSystem') },
     { id: 'troubleshoot', label: t('settings.tabTroubleshoot') },
   ];
+
+  if (section && !rows.some((row) => row.route === `/settings/${section}`)) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <WindowFrame onClose={() => navigate('/')} ariaLabel={t('settings.title')}>

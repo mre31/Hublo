@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -35,13 +35,15 @@ import {
   triggerZipDownload,
   uploadFilesWithProgress,
 } from '../../api/client';
-import { FileEntry } from '../../api/types';
+import { ApiError, FileEntry } from '../../api/types';
 import { FileTypeGlyph, FolderSvg } from '../../components/icons/FileIcons';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DialogFrame, WindowFrame } from '../../components/ui/WindowFrame';
 import { useToast } from '../../components/ui/toastContext';
 import { useI18n } from '../../i18n';
 import { formatBytes, formatDate, getExtension, isPreviewableVideo } from '../../lib/format';
+import { useEscapeLayer } from '../../components/ui/windowLayers';
+import { useFileViewport } from './fileViewport';
 import { FilePreviewDialog } from './FilePreviewDialog';
 
 type SpecialView = 'dir' | 'recents' | 'trash';
@@ -51,6 +53,7 @@ type ContextMenuState = {
   x: number;
   y: number;
   entry: FileEntry | null;
+  paths: string[];
 };
 
 type ClipboardState = {
@@ -61,11 +64,13 @@ type ClipboardState = {
 type RubberBand = {
   startX: number;
   startY: number;
-  /** Item boxes in content coordinates, measured once when the drag starts. */
+  /** Item boxes in content coordinates, including virtual rows. */
   items: { path: string; left: number; top: number; right: number; bottom: number }[];
   selected: Set<string>;
   frame: number;
 };
+
+const EMPTY_ENTRIES: FileEntry[] = [];
 
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -106,6 +111,7 @@ export const FilesWindow: React.FC = () => {
       setHistory(next);
       setHistoryIndex(next.length - 1);
       setSelectedPaths(new Set());
+      setSelectionAnchor(null);
       setSearchQuery('');
       setMobileSidebarOpen(false);
       navigate(target);
@@ -143,7 +149,7 @@ export const FilesWindow: React.FC = () => {
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
-  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
+  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -154,6 +160,10 @@ export const FilesWindow: React.FC = () => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEscapeLayer(() => setMobileSidebarOpen(false), mobileSidebarOpen);
+  useEscapeLayer(() => setSortMenuOpen(false), sortMenuOpen);
+  useEscapeLayer(() => setUploadMenuOpen(false), uploadMenuOpen);
+  useEscapeLayer(() => setContextMenu(null), contextMenu !== null);
   const [rubberActive, setRubberActive] = useState(false);
   const rubberRef = useRef<RubberBand | null>(null);
   const rubberBoxRef = useRef<HTMLDivElement>(null);
@@ -172,32 +182,31 @@ export const FilesWindow: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   // Queries
   const { data: systemInfo } = useQuery({ queryKey: ['system-info'], queryFn: api.systemInfo });
   const { data: locations = [] } = useQuery({ queryKey: ['file-locations'], queryFn: api.fileLocations });
   const { data: favorites = [] } = useQuery({ queryKey: ['file-favorites'], queryFn: api.fileFavorites });
 
-  const { data: dirListing, isLoading: loadingDir } = useQuery({
+  const dirQuery = useQuery({
     queryKey: ['file-list', currentPath, showHidden],
     queryFn: () => api.fileList(currentPath, showHidden),
     enabled: view === 'dir' && !debouncedSearch,
   });
 
-  const { data: searchResults = [], isLoading: loadingSearch } = useQuery({
+  const searchListing = useQuery({
     queryKey: ['file-search', currentPath, debouncedSearch],
     queryFn: () => api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home'),
     enabled: view === 'dir' && debouncedSearch.length > 0,
   });
 
-  const { data: recents = [], isLoading: loadingRecents } = useQuery({
+  const recentsQuery = useQuery({
     queryKey: ['file-recents'],
     queryFn: api.fileRecents,
     enabled: view === 'recents',
   });
 
-  const { data: trashItems = [], isLoading: loadingTrash } = useQuery({
+  const trashQuery = useQuery({
     queryKey: ['file-trash'],
     queryFn: api.fileTrashList,
   });
@@ -222,12 +231,13 @@ export const FilesWindow: React.FC = () => {
     return () => window.removeEventListener('click', close);
   }, []);
 
-  // Raw entries for current view
-  const rawEntries: FileEntry[] = useMemo(() => {
-    if (view === 'recents') return recents;
-    if (debouncedSearch) return searchResults;
-    return dirListing?.entries ?? [];
-  }, [view, recents, debouncedSearch, searchResults, dirListing]);
+  const waitingForSearch = view === 'dir' && searchQuery.trim() !== debouncedSearch;
+  const activeQuery = view === 'trash' ? trashQuery : view === 'recents' ? recentsQuery :
+    debouncedSearch ? searchListing : dirQuery;
+  const trashItems = trashQuery.data ?? [];
+  const rawEntries = view === 'trash' || waitingForSearch ? EMPTY_ENTRIES :
+    (view === 'recents' ? recentsQuery.data :
+      debouncedSearch ? searchListing.data : dirQuery.data?.entries) ?? EMPTY_ENTRIES;
 
   // Sorted entries
   const entries = useMemo(() => {
@@ -253,6 +263,33 @@ export const FilesWindow: React.FC = () => {
     return list;
   }, [rawEntries, sortKey, sortAsc]);
 
+  const listedPaths = useMemo(() => new Set(entries.map((entry) => entry.path)), [entries]);
+  useLayoutEffect(() => {
+    setSelectedPaths(new Set());
+    setSelectionAnchor(null);
+    setContextMenu(null);
+    setRenamingPath(null);
+    setRubberActive(false);
+    if (rubberRef.current?.frame) cancelAnimationFrame(rubberRef.current.frame);
+    rubberRef.current = null;
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [view, currentPath, viewMode, searchQuery, showHidden]);
+
+  useLayoutEffect(() => {
+    setSelectedPaths((previous) => {
+      const next = new Set([...previous].filter((path) => listedPaths.has(path)));
+      return next.size === previous.size ? previous : next;
+    });
+    setSelectionAnchor((previous) => previous && listedPaths.has(previous) ? previous : null);
+    setRenamingPath((previous) => previous && listedPaths.has(previous) ? previous : null);
+    setContextMenu((previous) => previous?.entry && !listedPaths.has(previous.entry.path) ? null : previous);
+    setRubberActive(false);
+  }, [listedPaths]);
+
+  const viewport = useFileViewport(contentRef, entries.length, viewMode === 'grid');
+  const renameIndex = renamingPath ? entries.findIndex((entry) => entry.path === renamingPath) : -1;
+  const menuPaths = contextMenu?.paths.filter((path) => listedPaths.has(path)) ?? [];
+
   // Breadcrumb segments
   const breadcrumbs = useMemo(() => {
     if (view === 'recents') return [{ label: t('files.recents'), path: '' }];
@@ -275,11 +312,13 @@ export const FilesWindow: React.FC = () => {
   // Selection helpers
   const handleItemClick = (e: React.MouseEvent, entry: FileEntry, idx: number) => {
     e.stopPropagation();
-    if (renamingPath === entry.path) return;
+    if (renamingPath === entry.path || !listedPaths.has(entry.path)) return;
 
-    if (e.shiftKey && lastSelectedIndex !== null) {
-      const start = Math.min(lastSelectedIndex, idx);
-      const end = Math.max(lastSelectedIndex, idx);
+    const anchorIndex = e.shiftKey && selectionAnchor
+      ? entries.findIndex((item) => item.path === selectionAnchor) : -1;
+    if (anchorIndex >= 0) {
+      const start = Math.min(anchorIndex, idx);
+      const end = Math.max(anchorIndex, idx);
       const next = new Set(selectedPaths);
       for (let i = start; i <= end; i++) {
         if (entries[i]) next.add(entries[i].path);
@@ -290,14 +329,15 @@ export const FilesWindow: React.FC = () => {
       if (next.has(entry.path)) next.delete(entry.path);
       else next.add(entry.path);
       setSelectedPaths(next);
-      setLastSelectedIndex(idx);
+      setSelectionAnchor(entry.path);
     } else {
       setSelectedPaths(new Set([entry.path]));
-      setLastSelectedIndex(idx);
+      setSelectionAnchor(entry.path);
     }
   };
 
   const handleOpenEntry = (entry: FileEntry) => {
+    if (!listedPaths.has(entry.path) || renamingPath === entry.path) return;
     if (entry.kind === 'dir') {
       goTo('dir', entry.path);
     } else {
@@ -305,15 +345,27 @@ export const FilesWindow: React.FC = () => {
     }
   };
 
+  const handleItemMenu = (e: React.MouseEvent, entry: FileEntry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!listedPaths.has(entry.path)) return;
+    const paths = selectedPaths.has(entry.path)
+      ? [...selectedPaths].filter((path) => listedPaths.has(path))
+      : [entry.path];
+    if (!selectedPaths.has(entry.path)) setSelectedPaths(new Set(paths));
+    setContextMenu({ x: e.clientX, y: e.clientY, entry, paths });
+  };
+
   // Rubber-band selection
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0 || view === 'trash') return;
+    if (e.button !== 0 || view === 'trash' || !entries.length) return;
     const target = e.target as HTMLElement;
-    if (target.closest('[data-file-item="true"]')) return;
+    if (target.closest('[data-file-item="true"], button, input, a')) return;
     const container = contentRef.current;
     if (!container) return;
 
     setSelectedPaths(new Set());
+    setSelectionAnchor(null);
     const rect = container.getBoundingClientRect();
     const toContent = (r: DOMRect) => ({
       left: r.left - rect.left + container.scrollLeft,
@@ -321,10 +373,21 @@ export const FilesWindow: React.FC = () => {
       right: r.right - rect.left + container.scrollLeft,
       bottom: r.bottom - rect.top + container.scrollTop,
     });
-    const items = [...itemRefs.current.entries()].map(([path, el]) => ({
-      path,
-      ...toContent(el.getBoundingClientRect()),
-    }));
+    const listing = viewport.listingRef.current;
+    if (!listing) return;
+    const origin = toContent(listing.getBoundingClientRect());
+    const { columns, rowHeight, gapX, gapY } = viewport;
+    const width = (listing.getBoundingClientRect().width - gapX * (columns - 1)) / columns;
+    const items = viewport.virtual
+      ? entries.map((entry, index) => {
+        const left = origin.left + (index % columns) * (width + gapX);
+        const top = origin.top + Math.floor(index / columns) * (rowHeight + gapY);
+        return { path: entry.path, left, top, right: left + width, bottom: top + rowHeight };
+      })
+      : [...listing.querySelectorAll<HTMLElement>('[data-file-item]')].map((element, index) => ({
+        path: entries[index].path,
+        ...toContent(element.getBoundingClientRect()),
+      }));
     rubberRef.current = {
       startX: e.clientX - rect.left + container.scrollLeft,
       startY: e.clientY - rect.top + container.scrollTop,
@@ -341,17 +404,16 @@ export const FilesWindow: React.FC = () => {
     if (!rubberActive) return;
     const container = contentRef.current;
     if (!container) return;
-    let lastX = 0;
-    let lastY = 0;
+    let lastPointer: { x: number; y: number } | undefined;
 
     const apply = () => {
       const rb = rubberRef.current;
       const box = rubberBoxRef.current;
-      if (!rb) return;
+      if (!rb || !lastPointer) return;
       rb.frame = 0;
       const rect = container.getBoundingClientRect();
-      const currentX = lastX - rect.left + container.scrollLeft;
-      const currentY = lastY - rect.top + container.scrollTop;
+      const currentX = lastPointer.x - rect.left + container.scrollLeft;
+      const currentY = lastPointer.y - rect.top + container.scrollTop;
       const left = Math.min(rb.startX, currentX);
       const right = Math.max(rb.startX, currentX);
       const top = Math.min(rb.startY, currentY);
@@ -374,23 +436,30 @@ export const FilesWindow: React.FC = () => {
       }
     };
 
-    const onMove = (e: MouseEvent) => {
-      lastX = e.clientX;
-      lastY = e.clientY;
+    const schedule = () => {
       const rb = rubberRef.current;
-      if (rb && !rb.frame) rb.frame = requestAnimationFrame(apply);
+      if (lastPointer && rb && !rb.frame) rb.frame = requestAnimationFrame(apply);
+    };
+    const onMove = (e: MouseEvent) => {
+      lastPointer = { x: e.clientX, y: e.clientY };
+      schedule();
     };
     const onUp = () => {
       const rb = rubberRef.current;
-      if (rb?.frame) cancelAnimationFrame(rb.frame);
+      if (rb?.frame) {
+        cancelAnimationFrame(rb.frame);
+        apply();
+      }
       rubberRef.current = null;
       setRubberActive(false);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    container.addEventListener('scroll', schedule, { passive: true });
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      container.removeEventListener('scroll', schedule);
       const rb = rubberRef.current;
       if (rb?.frame) cancelAnimationFrame(rb.frame);
     };
@@ -447,7 +516,7 @@ export const FilesWindow: React.FC = () => {
   };
 
   const commitRename = async () => {
-    if (!renamingPath) return;
+    if (!renamingPath || !listedPaths.has(renamingPath)) return;
     const trimmed = renameValue.trim();
     const oldName = renamingPath.split('/').pop();
     setRenamingPath(null);
@@ -461,6 +530,7 @@ export const FilesWindow: React.FC = () => {
   };
 
   const handleTrashSelected = async (paths: string[]) => {
+    paths = paths.filter((path) => listedPaths.has(path));
     if (!paths.length) return;
     try {
       await api.fileTrash(paths);
@@ -487,6 +557,7 @@ export const FilesWindow: React.FC = () => {
   };
 
   const handleDownload = (paths: string[]) => {
+    paths = paths.filter((path) => listedPaths.has(path));
     if (paths.length === 0) return;
     if (paths.length === 1) {
       const entry = entries.find((e) => e.path === paths[0]);
@@ -559,9 +630,44 @@ export const FilesWindow: React.FC = () => {
   const networkLocs = locations.filter((l) => l.kind === 'network');
   const externalLocs = locations.filter((l) => l.kind === 'external');
 
-  // Only the query behind the visible view may show the loading state.
-  const isLoading =
-    view === 'trash' ? loadingTrash : view === 'recents' ? loadingRecents : debouncedSearch ? loadingSearch : loadingDir;
+  const isLoading = waitingForSearch || activeQuery.isLoading;
+  const listingError = !waitingForSearch && activeQuery.isError && activeQuery.data === undefined
+    ? activeQuery.error : null;
+
+  const handlers = useRef({
+    select: handleItemClick,
+    open: handleOpenEntry,
+    menu: handleItemMenu,
+    commitRename,
+  });
+  useLayoutEffect(() => {
+    handlers.current = {
+      select: handleItemClick,
+      open: handleOpenEntry,
+      menu: handleItemMenu,
+      commitRename,
+    };
+  });
+  const itemActions = useMemo<ItemActions>(() => ({
+    select: (event, entry, index) => handlers.current.select(event, entry, index),
+    open: (entry) => handlers.current.open(entry),
+    menu: (event, entry) => handlers.current.menu(event, entry),
+    commit: () => handlers.current.commitRename(),
+    cancel: () => setRenamingPath(null),
+    change: setRenameValue,
+  }), []);
+
+  const { virtual, columns, rowHeight, gapX, gapY, first, last } = viewport;
+  const placement = useMemo(() => virtual ? { columns, rowHeight, gapX, gapY } : undefined,
+    [virtual, columns, rowHeight, gapX, gapY]);
+  const startIndex = virtual ? Math.min(first, entries.length) : 0;
+  const endIndex = virtual ? Math.min(last, entries.length) : entries.length;
+  const visibleIndices = Array.from({ length: Math.max(0, endIndex - startIndex) }, (_, index) => startIndex + index);
+  // Keep the same input mounted when scrolling carries the renamed entry out of view.
+  if (renameIndex >= 0 && (renameIndex < startIndex || renameIndex >= endIndex)) {
+    if (renameIndex < startIndex) visibleIndices.unshift(renameIndex);
+    else visibleIndices.push(renameIndex);
+  }
 
   const sidebarContent = (
     <div className="flex flex-col h-full select-none">
@@ -1035,7 +1141,7 @@ export const FilesWindow: React.FC = () => {
             onContextMenu={(e) => {
               if (view !== 'dir') return;
               e.preventDefault();
-              setContextMenu({ x: e.clientX, y: e.clientY, entry: null });
+              setContextMenu({ x: e.clientX, y: e.clientY, entry: null, paths: [] });
             }}
             className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 pb-28 sm:pb-28 select-none"
           >
@@ -1056,8 +1162,30 @@ export const FilesWindow: React.FC = () => {
               </div>
             )}
 
-            {/* Trash View */}
-            {view === 'trash' ? (
+            {isLoading ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-5">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="flex flex-col items-center gap-2 animate-pulse">
+                    <div className="h-16 w-16 rounded-2xl bg-white/[0.06]" />
+                    <div className="h-3.5 w-20 rounded bg-white/[0.06]" />
+                    <div className="h-3 w-12 rounded bg-white/[0.04]" />
+                  </div>
+                ))}
+              </div>
+            ) : listingError ? (
+              <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-3 text-[var(--text-3)]" role="alert">
+                <p>{view === 'dir' && !debouncedSearch && listingError instanceof ApiError && listingError.status === 404
+                  ? t('files.folderNotFound') : t('common.error')}</p>
+                <button
+                  type="button"
+                  onClick={() => activeQuery.refetch()}
+                  disabled={activeQuery.isFetching}
+                  className="rounded-full bg-[var(--surface-2)] px-4 py-2 text-white/85 hover:bg-white/15 cursor-pointer disabled:opacity-50"
+                >
+                  {t('common.retry')}
+                </button>
+              </div>
+            ) : view === 'trash' ? (
               trashItems.length === 0 ? (
                 <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-[var(--text-3)]">
                   <Trash2 className="h-10 w-10 mb-3 opacity-40" />
@@ -1104,16 +1232,6 @@ export const FilesWindow: React.FC = () => {
                   ))}
                 </div>
               )
-            ) : isLoading ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-5">
-                {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="flex flex-col items-center gap-2 animate-pulse">
-                    <div className="h-16 w-16 rounded-2xl bg-white/[0.06]" />
-                    <div className="h-3.5 w-20 rounded bg-white/[0.06]" />
-                    <div className="h-3 w-12 rounded bg-white/[0.04]" />
-                  </div>
-                ))}
-              </div>
             ) : entries.length === 0 ? (
               <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-[var(--text-3)]">
                 <FolderSvg size={54} className="opacity-35 mb-3" />
@@ -1121,172 +1239,39 @@ export const FilesWindow: React.FC = () => {
                   {searchQuery.trim() ? t('files.noResults') : t('files.emptyFolder')}
                 </p>
               </div>
-            ) : viewMode === 'grid' ? (
-              <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-6">
-                {entries.map((entry, idx) => {
-                  const selected = selectedPaths.has(entry.path);
-                  const isRenaming = renamingPath === entry.path;
-                  const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, 256) : null;
-                  const isVid = isPreviewableVideo(entry.name, entry.mime);
-
-                  return (
-                    <div
-                      key={entry.path}
-                      data-file-item="true"
-                      ref={(el) => {
-                        if (el) itemRefs.current.set(entry.path, el);
-                        else itemRefs.current.delete(entry.path);
-                      }}
-                      onClick={(e) => handleItemClick(e, entry, idx)}
-                      onDoubleClick={() => handleOpenEntry(entry)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (!selectedPaths.has(entry.path)) {
-                          setSelectedPaths(new Set([entry.path]));
-                        }
-                        setContextMenu({ x: e.clientX, y: e.clientY, entry });
-                      }}
-                      className={`group flex flex-col items-center rounded-2xl p-2.5 transition-colors cursor-pointer ${
-                        selected
-                          ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]'
-                          : 'hover:bg-white/[0.05]'
-                      }`}
-                    >
-                      {/* Icon / Thumbnail */}
-                      <div className="relative h-16 w-16 flex items-center justify-center">
-                        {entry.kind === 'dir' ? (
-                          <FolderSvg size={64} className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.4)]" />
-                        ) : thumbUrl ? (
-                          <div className="relative h-14 w-16 rounded-xl overflow-hidden bg-black/40 border border-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
-                            <img
-                              src={thumbUrl}
-                              alt={entry.name}
-                              loading="lazy"
-                              decoding="async"
-                              draggable={false}
-                              className="h-full w-full object-cover"
-                            />
-                            {isVid && (
-                              <div className="absolute inset-0 flex items-center justify-center bg-black/25">
-                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-black shadow">
-                                  <Play className="h-3 w-3 fill-current ml-0.5" />
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <FileTypeGlyph
-                            filename={entry.name}
-                            mime={entry.mime}
-                            size={60}
-                            className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.4)]"
-                          />
-                        )}
-                      </div>
-
-                      {/* Label / Inline rename */}
-                      {isRenaming ? (
-                        <input
-                          type="text"
-                          autoFocus
-                          value={renameValue}
-                          onChange={(e) => setRenameValue(e.target.value)}
-                          onBlur={commitRename}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') commitRename();
-                            if (e.key === 'Escape') {
-                              e.stopPropagation();
-                              setRenamingPath(null);
-                            }
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-2 w-full rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-center text-[0.8125rem] text-white outline-none"
-                        />
-                      ) : (
-                        <div className="mt-2 text-[0.84375rem] font-medium text-white/92 text-center leading-snug line-clamp-2 break-words w-full">
-                          {entry.name}
-                        </div>
-                      )}
-
-                      <div className="mt-0.5 text-[0.75rem] text-[var(--text-3)] tabular-nums">
-                        {entry.kind === 'dir' ? t('files.folder') : formatBytes(entry.size)}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             ) : (
-              /* List view */
-              <div className="w-full">
-                <div className="grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 px-3 py-2 text-[0.75rem] font-medium text-[var(--text-3)] border-b border-[var(--border)]">
-                  <span>{t('files.name')}</span>
-                  <span className="text-right">{t('files.size')}</span>
-                  <span className="hidden sm:block text-right">{t('files.modified')}</span>
-                  <span className="hidden md:block text-right">{t('files.kind')}</span>
-                </div>
-                <div className="divide-y divide-white/[0.04]">
-                  {entries.map((entry, idx) => {
-                    const selected = selectedPaths.has(entry.path);
-                    const isRenaming = renamingPath === entry.path;
-                    const ext = getExtension(entry.name);
+              <div className="w-full shrink-0">
+                {viewMode === 'list' && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 px-3 py-2 text-[0.75rem] font-medium text-[var(--text-3)] border-b border-[var(--border)]">
+                    <span>{t('files.name')}</span>
+                    <span className="text-right">{t('files.size')}</span>
+                    <span className="hidden sm:block text-right">{t('files.modified')}</span>
+                    <span className="hidden md:block text-right">{t('files.kind')}</span>
+                  </div>
+                )}
+                <div
+                  ref={viewport.listingRef}
+                  className={viewport.virtual ? 'relative' : viewMode === 'grid'
+                    ? 'grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-6'
+                    : 'divide-y divide-white/[0.04]'}
+                  style={viewport.virtual ? {
+                    height: Math.ceil(entries.length / viewport.columns) * (viewport.rowHeight + viewport.gapY) - viewport.gapY,
+                  } : undefined}
+                >
+                  {visibleIndices.map((index) => {
+                    const entry = entries[index];
+                    const isRenaming = index === renameIndex;
                     return (
-                      <div
+                      <FileItem
                         key={entry.path}
-                        data-file-item="true"
-                        ref={(el) => {
-                          if (el) itemRefs.current.set(entry.path, el);
-                          else itemRefs.current.delete(entry.path);
-                        }}
-                        onClick={(e) => handleItemClick(e, entry, idx)}
-                        onDoubleClick={() => handleOpenEntry(entry)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (!selectedPaths.has(entry.path)) setSelectedPaths(new Set([entry.path]));
-                          setContextMenu({ x: e.clientX, y: e.clientY, entry });
-                        }}
-                        className={`grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 items-center px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
-                          selected ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : 'hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {entry.kind === 'dir' ? (
-                            <FolderSvg size={26} className="shrink-0" />
-                          ) : (
-                            <FileTypeGlyph filename={entry.name} mime={entry.mime} size={26} className="shrink-0" />
-                          )}
-                          {isRenaming ? (
-                            <input
-                              type="text"
-                              autoFocus
-                              value={renameValue}
-                              onChange={(e) => setRenameValue(e.target.value)}
-                              onBlur={commitRename}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') commitRename();
-                                if (e.key === 'Escape') {
-                                  e.stopPropagation();
-                                  setRenamingPath(null);
-                                }
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              className="rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-[0.84375rem] text-white outline-none"
-                            />
-                          ) : (
-                            <span className="text-[0.875rem] text-white/92 truncate">{entry.name}</span>
-                          )}
-                        </div>
-                        <span className="text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
-                          {entry.kind === 'dir' ? '—' : formatBytes(entry.size)}
-                        </span>
-                        <span className="hidden sm:block text-right text-[0.78125rem] text-[var(--text-3)] tabular-nums">
-                          {formatDate(entry.modified, lang)}
-                        </span>
-                        <span className="hidden md:block text-right text-[0.78125rem] text-[var(--text-3)] uppercase">
-                          {entry.kind === 'dir' ? t('files.folder') : ext || 'File'}
-                        </span>
-                      </div>
+                        entry={entry}
+                        index={index}
+                        selected={selectedPaths.has(entry.path)}
+                        renameValue={isRenaming ? renameValue : undefined}
+                        grid={viewMode === 'grid'}
+                        placement={placement}
+                        actions={itemActions}
+                      />
                     );
                   })}
                 </div>
@@ -1329,9 +1314,9 @@ export const FilesWindow: React.FC = () => {
               />
               <CtxItem
                 icon={<Download className="h-3.5 w-3.5" />}
-                label={selectedPaths.size > 1 ? t('files.downloadZip') : t('common.download')}
+                label={menuPaths.length > 1 ? t('files.downloadZip') : t('common.download')}
                 onClick={() => {
-                  const list = selectedPaths.size > 0 ? [...selectedPaths] : [contextMenu.entry!.path];
+                  const list = menuPaths;
                   setContextMenu(null);
                   handleDownload(list);
                 }}
@@ -1341,8 +1326,8 @@ export const FilesWindow: React.FC = () => {
                 icon={<Scissors className="h-3.5 w-3.5" />}
                 label={t('common.cut')}
                 onClick={() => {
-                  const list = selectedPaths.size > 0 ? [...selectedPaths] : [contextMenu.entry!.path];
-                  setClipboard({ mode: 'cut', paths: list });
+                  const list = menuPaths;
+                  if (list.length) setClipboard({ mode: 'cut', paths: list });
                   setContextMenu(null);
                 }}
               />
@@ -1350,8 +1335,8 @@ export const FilesWindow: React.FC = () => {
                 icon={<Copy className="h-3.5 w-3.5" />}
                 label={t('common.copy')}
                 onClick={() => {
-                  const list = selectedPaths.size > 0 ? [...selectedPaths] : [contextMenu.entry!.path];
-                  setClipboard({ mode: 'copy', paths: list });
+                  const list = menuPaths;
+                  if (list.length) setClipboard({ mode: 'copy', paths: list });
                   setContextMenu(null);
                 }}
               />
@@ -1386,7 +1371,7 @@ export const FilesWindow: React.FC = () => {
                 icon={<Trash2 className="h-3.5 w-3.5" />}
                 label={t('files.moveToTrash')}
                 onClick={() => {
-                  const list = selectedPaths.size > 0 ? [...selectedPaths] : [contextMenu.entry!.path];
+                  const list = menuPaths;
                   setContextMenu(null);
                   handleTrashSelected(list);
                 }}
@@ -1485,6 +1470,162 @@ export const FilesWindow: React.FC = () => {
     </WindowFrame>
   );
 };
+
+type ItemActions = {
+  select: (event: React.MouseEvent, entry: FileEntry, index: number) => void;
+  open: (entry: FileEntry) => void;
+  menu: (event: React.MouseEvent, entry: FileEntry) => void;
+  commit: () => void;
+  cancel: () => void;
+  change: (value: string) => void;
+};
+
+const focusRename = (element: HTMLInputElement | null) => {
+  element?.focus({ preventScroll: true });
+};
+
+const RenameInput: React.FC<{ value: string; actions: ItemActions; className: string }> = ({
+  value, actions, className,
+}) => (
+  <input
+    type="text"
+    ref={focusRename}
+    value={value}
+    onChange={(e) => actions.change(e.target.value)}
+    onBlur={actions.commit}
+    onKeyDown={(e) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') actions.cancel();
+      else actions.commit();
+    }}
+    onClick={(e) => e.stopPropagation()}
+    className={className}
+  />
+);
+
+const FileItem = React.memo(function FileItem({
+  entry, index, selected, renameValue, grid, placement, actions,
+}: {
+  entry: FileEntry;
+  index: number;
+  selected: boolean;
+  renameValue?: string;
+  grid: boolean;
+  placement?: { columns: number; rowHeight: number; gapX: number; gapY: number };
+  actions: ItemActions;
+}) {
+  const { t, lang } = useI18n();
+  const style: React.CSSProperties | undefined = placement ? {
+    position: 'absolute',
+    top: Math.floor(index / placement.columns) * (placement.rowHeight + placement.gapY),
+    left: `calc(${(index % placement.columns) * 100 / placement.columns}% + ${(index % placement.columns) * placement.gapX / placement.columns}px)`,
+    width: `calc(${100 / placement.columns}% - ${placement.gapX * (placement.columns - 1) / placement.columns}px)`,
+    height: placement.rowHeight,
+    borderBottom: grid ? undefined : '1px solid rgb(255 255 255 / 4%)',
+  } : undefined;
+
+  if (grid) {
+    const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, 256) : null;
+    const isVid = isPreviewableVideo(entry.name, entry.mime);
+    return (
+      <div
+        data-file-item="true"
+        style={style}
+        onClick={(e) => actions.select(e, entry, index)}
+        onDoubleClick={() => actions.open(entry)}
+        onContextMenu={(e) => actions.menu(e, entry)}
+        className={`group flex flex-col items-center rounded-2xl p-2.5 transition-colors cursor-pointer ${
+          selected
+            ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]'
+            : 'hover:bg-white/[0.05]'
+        }`}
+      >
+        {/* Icon / Thumbnail */}
+        <div className="relative h-16 w-16 flex items-center justify-center">
+          {entry.kind === 'dir' ? (
+            <FolderSvg size={64} className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.4)]" />
+          ) : thumbUrl ? (
+            <div className="relative h-14 w-16 rounded-xl overflow-hidden bg-black/40 border border-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+              <img
+                src={thumbUrl}
+                alt={entry.name}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                className="h-full w-full object-cover"
+              />
+              {isVid && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-black shadow">
+                    <Play className="h-3 w-3 fill-current ml-0.5" />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <FileTypeGlyph
+              filename={entry.name}
+              mime={entry.mime}
+              size={60}
+              className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.4)]"
+            />
+          )}
+        </div>
+
+        {/* Label / Inline rename */}
+        {renameValue !== undefined ? (
+          <RenameInput value={renameValue} actions={actions} className="mt-2 w-full rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-center text-[0.8125rem] text-white outline-none" />
+        ) : (
+          <div className="mt-2 text-[0.84375rem] font-medium text-white/92 text-center leading-snug line-clamp-2 break-words w-full">
+            {entry.name}
+          </div>
+        )}
+
+        <div className="mt-0.5 text-[0.75rem] text-[var(--text-3)] tabular-nums">
+          {entry.kind === 'dir' ? t('files.folder') : formatBytes(entry.size)}
+        </div>
+      </div>
+    );
+  }
+
+  const ext = getExtension(entry.name);
+  return (
+    <div
+      data-file-item="true"
+      style={style}
+      onClick={(e) => actions.select(e, entry, index)}
+      onDoubleClick={() => actions.open(entry)}
+      onContextMenu={(e) => actions.menu(e, entry)}
+      className={`grid grid-cols-[minmax(0,1fr)_90px] sm:grid-cols-[minmax(0,1fr)_90px_150px] md:grid-cols-[minmax(0,1fr)_90px_150px_80px] gap-3 items-center px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
+        selected ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : 'hover:bg-white/[0.05]'
+      }`}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        {entry.kind === 'dir' ? (
+          <FolderSvg size={26} className="shrink-0" />
+        ) : (
+          <FileTypeGlyph filename={entry.name} mime={entry.mime} size={26} className="shrink-0" />
+        )}
+        {renameValue !== undefined ? (
+          <RenameInput value={renameValue} actions={actions} className="rounded-lg bg-black/70 border border-[var(--accent)] px-2 py-0.5 text-[0.84375rem] text-white outline-none" />
+        ) : (
+          <span className="text-[0.875rem] text-white/92 truncate">{entry.name}</span>
+        )}
+      </div>
+      <span className="text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
+        {entry.kind === 'dir' ? '—' : formatBytes(entry.size)}
+      </span>
+      <span className="hidden sm:block text-right text-[0.78125rem] text-[var(--text-3)] tabular-nums">
+        {formatDate(entry.modified, lang)}
+      </span>
+      <span className="hidden md:block text-right text-[0.78125rem] text-[var(--text-3)] uppercase">
+        {entry.kind === 'dir' ? t('files.folder') : ext || 'File'}
+      </span>
+    </div>
+  );
+});
 
 const SidebarRow: React.FC<{
   active: boolean;

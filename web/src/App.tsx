@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, demoInfo, hasSessionKey, setUnauthorizedHandler } from './api/client';
@@ -9,7 +9,6 @@ import { Dock } from './components/ui/Dock';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { WallpaperBackdrop } from './components/ui/WallpaperBackdrop';
 import { LoginScreen } from './features/auth/LoginScreen';
-import { CommandPalette } from './features/desktop/CommandPalette';
 import { DesktopView } from './features/desktop/DesktopView';
 import { UsageProvider } from './hooks/useUsageStream';
 import { I18nContext, Language, translate } from './i18n';
@@ -259,14 +258,12 @@ export const App: React.FC = () => {
                   <Route path="/apps" element={<AppsWindow />} />
                   <Route path="/terminal" element={<TerminalWindow />} />
                   <Route path="/live-usage" element={<LiveUsageDialog />} />
-                  <Route path="*" element={null} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </AnimatePresence>
               </Suspense>
 
               {import.meta.env.VITE_MOCK === '1' && <DemoBadge />}
-
-              <CommandPalette />
 
               {/* Floating Bottom Dock */}
               <Dock />

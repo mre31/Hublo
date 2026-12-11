@@ -6,6 +6,7 @@ import { AppStatus, User } from '../../api/types';
 import { useI18n } from '../../i18n';
 import { dateTimeFormat, greetingKey } from '../../lib/format';
 import { useMinuteClock } from '../../hooks/useMinuteClock';
+import { CommandPalette } from './CommandPalette';
 
 export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: boolean }> = React.memo(({ user, statuses, paused = false }) => {
   const { t, lang } = useI18n();
@@ -73,11 +74,12 @@ export const HomeHeader: React.FC<{ user: User; statuses: AppStatus[]; paused?: 
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="mt-6 xl:mt-0 flex flex-col items-center text-center"
+        className="mt-6 xl:mt-0 flex items-center justify-center gap-3 text-center sm:flex-col sm:gap-0"
       >
         <h1 className="text-[1.875rem] sm:text-[2.5rem] font-semibold tracking-[-0.02em] text-white desktop-text-shadow">
           {t(greetingKey(now), { name: user.displayName })}
         </h1>
+        <CommandPalette />
       </m.header>
     </>
   );
