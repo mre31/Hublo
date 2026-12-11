@@ -864,7 +864,7 @@ export const FilesWindow: React.FC = () => {
         )}
 
         {/* Main Column */}
-        <div className="flex-1 min-w-0 flex flex-col pr-4 md:pr-6 pl-4 md:pl-2 pt-4 md:pt-6 pb-20 md:pb-6">
+        <div className="flex-1 min-w-0 flex flex-col pr-4 md:pr-6 pl-4 md:pl-2 pt-4 md:pt-6 pb-4 md:pb-6">
           {/* Top toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4 pr-11 md:pr-14">
             {/* Left: sidebar toggle (mobile) + back/forward + breadcrumb */}
@@ -1143,7 +1143,7 @@ export const FilesWindow: React.FC = () => {
               e.preventDefault();
               setContextMenu({ x: e.clientX, y: e.clientY, entry: null, paths: [] });
             }}
-            className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 pb-28 sm:pb-28 select-none"
+            className="relative flex-1 min-h-0 flex flex-col overflow-auto rounded-[28px] bg-[var(--surface-1)] border border-[var(--border)] p-4 sm:p-6 sm:pb-4 select-none"
           >
             {/* Rubber-band selection box */}
             {rubberActive && (
