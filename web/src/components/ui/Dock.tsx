@@ -72,13 +72,18 @@ export const Dock: React.FC = () => {
   const { t } = useI18n();
   const windowOpen = pathname !== '/';
   const [peeking, setPeeking] = useState(false);
-  useEffect(() => setPeeking(false), [pathname]);
   const hidden = windowOpen && !peeking;
   const modalOpen = useModalOpen();
   const [hovered, setHovered] = useState<HTMLButtonElement | null>(null);
   const [focused, setFocused] = useState<HTMLButtonElement | null>(null);
   const [tooltipX, setTooltipX] = useState(0);
   const anchor = focused ?? hovered;
+  // The dock slides away on navigation, and touch never sends the matching mouseleave.
+  useEffect(() => {
+    setPeeking(false);
+    setHovered(null);
+    setFocused(null);
+  }, [pathname]);
 
   useEffect(() => {
     if (!anchor) return;
@@ -175,7 +180,7 @@ export const Dock: React.FC = () => {
           <div
             role="tooltip"
             style={{ left: tooltipX }}
-            className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[0.6875rem] font-medium text-white/95 border border-white/10 shadow-lg"
+            className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[0.6875rem] font-medium text-white/95 border border-white/10 shadow-lg hidden sm:block"
           >
             {anchor.getAttribute('aria-label')}
           </div>

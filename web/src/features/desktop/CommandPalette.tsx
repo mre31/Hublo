@@ -8,7 +8,7 @@ import { api } from '../../api/client';
 import { ApiError } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { useToast } from '../../components/ui/toastContext';
-import { useEscapeLayer, useFrameFocus } from '../../components/ui/windowLayers';
+import { useEscapeLayer, useFrameFocus, useModalOpen } from '../../components/ui/windowLayers';
 import { TranslationKey, useI18n } from '../../i18n';
 
 type Command = {
@@ -65,20 +65,42 @@ export const CommandPalette: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const modalOpen = useModalOpen();
+  const triggerContent = (
+    <>
+      <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+      <span className="hidden flex-1 truncate text-left sm:block">{t('palette.hint')}</span>
+      <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[0.6875rem]">Ctrl K</kbd>
+    </>
+  );
+
   return (
     <>
-      {/* Keep the touch trigger with the greeting, above the scrollable app rows. */}
       {pathname === '/' && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={t('palette.hint')}
-          className="hublo-glass-card relative z-30 flex size-[44px] shrink-0 items-center justify-center rounded-full text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer sm:mt-6 sm:h-auto sm:w-[340px] sm:gap-2 sm:px-4 sm:py-2 sm:text-[0.8125rem] sm:opacity-55 lg:[@media(min-height:761px)]:fixed lg:[@media(min-height:761px)]:bottom-[108px] lg:[@media(min-height:761px)]:left-1/2 lg:[@media(min-height:761px)]:-translate-x-1/2"
-        >
-          <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
-          <span className="hidden flex-1 truncate text-left sm:block">{t('palette.hint')}</span>
-          <kbd className="hidden sm:inline rounded-md bg-white/10 px-1.5 text-[0.6875rem]">Ctrl K</kbd>
-        </button>
+        <>
+          {/* On touch and short screens the trigger stays with the greeting, clear of the app icons. */}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={t('palette.hint')}
+            className="hublo-glass-card flex size-[44px] shrink-0 items-center justify-center rounded-full text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer sm:mt-6 sm:h-auto sm:w-[340px] sm:gap-2 sm:px-4 sm:py-2 sm:text-[0.8125rem] sm:opacity-55 lg:[@media(min-height:761px)]:hidden"
+          >
+            {triggerContent}
+          </button>
+          {/* Portaled: the animated header and desktop would otherwise become its containing block. */}
+          {createPortal(
+            <button
+              type="button"
+              inert={modalOpen}
+              onClick={() => setOpen(true)}
+              aria-label={t('palette.hint')}
+              className="hublo-glass-card fixed bottom-[108px] left-1/2 -translate-x-1/2 z-30 hidden w-[340px] items-center gap-2 rounded-full px-4 py-2 text-[0.8125rem] text-white opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100 cursor-pointer lg:[@media(min-height:761px)]:flex"
+            >
+              {triggerContent}
+            </button>,
+            document.body,
+          )}
+        </>
       )}
       <AnimatePresence>
         {open && <PaletteDialog key="palette" onClose={() => setOpen(false)} />}

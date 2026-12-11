@@ -273,7 +273,7 @@ export const FilesWindow: React.FC = () => {
     if (rubberRef.current?.frame) cancelAnimationFrame(rubberRef.current.frame);
     rubberRef.current = null;
     if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [view, currentPath, viewMode, searchQuery, showHidden]);
+  }, [view, currentPath, searchQuery, showHidden]);
 
   useLayoutEffect(() => {
     setSelectedPaths((previous) => {
