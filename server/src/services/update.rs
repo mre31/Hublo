@@ -4,12 +4,13 @@
 //! and the target path are fixed here, so triggering it can only install a newer official release.
 
 use std::{
+    fs::{File, OpenOptions},
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     os::unix::{
-        fs::{MetadataExt, PermissionsExt},
+        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
         process::CommandExt,
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant},
 };
@@ -155,50 +156,109 @@ fn previous(target: &Path) -> std::path::PathBuf {
     target.with_extension("previous")
 }
 
-fn restart() -> anyhow::Result<()> {
-    systemctl("restart")
-}
-
-fn systemctl(action: &str) -> anyhow::Result<()> {
+/// Socket activation would start the service again on the next request, so the socket stops too.
+fn units(action: &str) -> anyhow::Result<()> {
     let status = Command::new("systemctl")
-        .args([action, "hublo.service"])
+        .args([action, "hublo.socket", "hublo.service"])
         .status()?;
-    ensure!(status.success(), "could not {action} hublo.service");
+    ensure!(
+        status.success(),
+        "could not {action} hublo.socket and hublo.service"
+    );
     Ok(())
 }
 
-/// Puts back the copy the service took before the update, so the previous version gets the
-/// database it knew. Writes made by the failed version in the meantime are dropped with it.
-/// Only a copy taken within the last hour counts: an older one belongs to an earlier update.
-fn restore_database(data_dir: &Path, backup: &Path) -> anyhow::Result<()> {
-    let Ok(metadata) = std::fs::symlink_metadata(backup) else {
-        return Ok(());
+/// Root-only, outside the data directory the service account controls.
+const BACKUP_DIR: &str = "/var/lib/hublo-update";
+const DATABASE_FILES: [&str; 2] = ["hublo.db", "hublo.db-wal"];
+
+/// The data directory as the service sees it: `hublo.service` runs in /var/lib/hublo, and a
+/// relative `data_dir` is resolved from there.
+fn service_data_dir(data_dir: &Path) -> PathBuf {
+    Path::new("/var/lib/hublo").join(data_dir)
+}
+
+/// Opens a file in the data directory for reading as root without following links the service
+/// account could have planted, and only if that account owns it.
+fn open_owned(path: &Path, owner: u32) -> std::io::Result<Option<File>> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
     };
-    ensure!(
-        metadata.is_file(),
-        "{} is not a regular file",
-        backup.display()
-    );
-    let age = metadata.modified()?.elapsed().unwrap_or_default();
-    if age > Duration::from_secs(60 * 60) {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.uid() != owner || metadata.nlink() != 1 {
+        return Err(std::io::Error::other(format!(
+            "{} is not a plain file owned by the service",
+            path.display()
+        )));
+    }
+    Ok(Some(file))
+}
+
+/// Copies the database (and its write-ahead log, if the service left one) while the service is
+/// stopped, so the copy is consistent and nothing written before the cutover is lost.
+fn back_up_database(data_dir: &Path, backup_dir: &Path) -> anyhow::Result<()> {
+    let owner = std::fs::symlink_metadata(data_dir)?.uid();
+    match std::fs::remove_dir_all(backup_dir) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    std::fs::DirBuilder::new().mode(0o700).create(backup_dir)?;
+    for name in DATABASE_FILES {
+        if let Some(mut source) = open_owned(&data_dir.join(name), owner)? {
+            let mut target = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(backup_dir.join(name))?;
+            std::io::copy(&mut source, &mut target)?;
+            target.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts the copy back while the service is stopped, so the previous version gets the database
+/// it knew. New files are created exclusively under random names and handed to the service
+/// account through their open handles before they are renamed into place.
+fn restore_database(data_dir: &Path, backup_dir: &Path) -> anyhow::Result<()> {
+    let owner = std::fs::symlink_metadata(data_dir)?;
+    let mut staged = Vec::new();
+    for name in DATABASE_FILES {
+        let mut source = match File::open(backup_dir.join(name)) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        };
+        let mut target = tempfile::Builder::new()
+            .prefix(".hublo-restore")
+            .tempfile_in(data_dir)?;
+        std::io::copy(&mut source, target.as_file_mut())?;
+        std::os::unix::fs::fchown(target.as_file(), Some(owner.uid()), Some(owner.gid()))?;
+        target
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        target.as_file().sync_all()?;
+        staged.push((name, target));
+    }
+    if staged.is_empty() {
         return Ok(());
     }
-    let database = data_dir.join("hublo.db");
-    let current = std::fs::metadata(&database)?;
-    let staged = data_dir.join("hublo.db.restoring");
-    std::fs::copy(backup, &staged)?;
-    std::os::unix::fs::chown(&staged, Some(current.uid()), Some(current.gid()))?;
-    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600))?;
-    // The write-ahead log belongs to the database being replaced and must not be applied to
-    // the restored copy.
+    // The log and index of the database being replaced must not be applied to the copy.
     for suffix in ["-wal", "-shm"] {
         match std::fs::remove_file(data_dir.join(format!("hublo.db{suffix}"))) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
             _ => {}
         }
     }
-    std::fs::rename(&staged, &database)?;
-    std::fs::remove_file(backup)?;
+    for (name, target) in staged {
+        target.persist(data_dir.join(name))?;
+    }
     Ok(())
 }
 
@@ -248,21 +308,29 @@ pub async fn self_update(listen: SocketAddr, data_dir: &Path) -> anyhow::Result<
     println!("Updating Hublo {CURRENT} to {version}");
     let target = Path::new(BINARY);
     install(&client, &release, target).await?;
-    let backup = data_dir.join(crate::db::PRE_UPDATE);
-    if restart().is_ok() && healthy(listen, version).await {
+    let data_dir = service_data_dir(data_dir);
+    let backup_dir = Path::new(BACKUP_DIR);
+    // The new binary is already in place but not running yet. Take the copy at the cutover,
+    // with the old version stopped, so a rollback loses nothing it wrote.
+    units("stop")?;
+    let backed_up = match back_up_database(&data_dir, backup_dir) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("Could not back up the database: {error:#}");
+            false
+        }
+    };
+    if units("start").is_ok() && healthy(listen, version).await {
         println!("Hublo {version} is running");
-        let _ = std::fs::remove_file(&backup);
+        let _ = std::fs::remove_dir_all(backup_dir);
         return Ok(());
     }
     std::fs::rename(previous(target), target)?;
-    systemctl("stop")?;
-    if let Err(error) = restore_database(data_dir, &backup) {
-        eprintln!(
-            "Could not restore the database from {}: {error:#}",
-            backup.display()
-        );
+    units("stop")?;
+    if backed_up && let Err(error) = restore_database(&data_dir, backup_dir) {
+        eprintln!("Could not restore the database: {error:#}");
     }
-    restart()?;
+    units("start")?;
     bail!("Hublo {version} did not start; restored {CURRENT}")
 }
 
@@ -327,27 +395,50 @@ mod tests {
     }
 
     #[test]
-    fn restores_the_database_and_drops_its_log() {
+    fn backs_up_and_restores_the_database_without_its_index() {
         let directory = tempfile::tempdir().unwrap();
-        let data = directory.path();
-        let backup = data.join(crate::db::PRE_UPDATE);
-        std::fs::write(data.join("hublo.db"), "new").unwrap();
-        std::fs::write(data.join("hublo.db-wal"), "new log").unwrap();
-        std::fs::write(&backup, "old").unwrap();
+        let data = directory.path().join("data");
+        let backup = directory.path().join("backup");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("hublo.db"), "old").unwrap();
+        std::fs::write(data.join("hublo.db-wal"), "old log").unwrap();
+        back_up_database(&data, &backup).unwrap();
 
-        restore_database(data, &backup).unwrap();
+        std::fs::write(data.join("hublo.db"), "new").unwrap();
+        std::fs::remove_file(data.join("hublo.db-wal")).unwrap();
+        std::fs::write(data.join("hublo.db-shm"), "new index").unwrap();
+        restore_database(&data, &backup).unwrap();
         assert_eq!(
             std::fs::read_to_string(data.join("hublo.db")).unwrap(),
             "old"
         );
-        assert!(!data.join("hublo.db-wal").exists());
-        assert!(!backup.exists());
-
-        // Without a copy there is nothing to restore and the database is left alone.
-        restore_database(data, &backup).unwrap();
         assert_eq!(
-            std::fs::read_to_string(data.join("hublo.db")).unwrap(),
-            "old"
+            std::fs::read_to_string(data.join("hublo.db-wal")).unwrap(),
+            "old log"
+        );
+        assert!(!data.join("hublo.db-shm").exists());
+        assert_eq!(std::fs::read_dir(&data).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn refuses_to_back_up_through_a_link() {
+        let directory = tempfile::tempdir().unwrap();
+        let data = directory.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(directory.path().join("secret"), "secret").unwrap();
+        std::os::unix::fs::symlink(directory.path().join("secret"), data.join("hublo.db")).unwrap();
+        assert!(back_up_database(&data, &directory.path().join("backup")).is_err());
+    }
+
+    #[test]
+    fn relative_data_dirs_follow_the_service() {
+        assert_eq!(
+            service_data_dir(Path::new("data")),
+            Path::new("/var/lib/hublo/data")
+        );
+        assert_eq!(
+            service_data_dir(Path::new("/srv/hublo")),
+            Path::new("/srv/hublo")
         );
     }
 }

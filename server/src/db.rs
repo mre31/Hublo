@@ -1,7 +1,5 @@
 use std::{path::Path, time::Duration};
 
-use anyhow::Context;
-
 use sqlx::{
     SqlitePool,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
@@ -36,25 +34,6 @@ pub async fn connect(path: &Path) -> anyhow::Result<SqlitePool> {
     Ok(pool)
 }
 
-/// The copy of the database taken right before a self-update, next to the database itself.
-pub const PRE_UPDATE: &str = "hublo.db.pre-update";
-
-/// Writes a consistent copy of the live database to `path`, replacing an older one.
-pub async fn snapshot(pool: &SqlitePool, path: &Path) -> anyhow::Result<()> {
-    match tokio::fs::remove_file(path).await {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-        _ => {}
-    }
-    let target = path.to_str().context("database path must be UTF-8")?;
-    sqlx::query("VACUUM INTO ?")
-        .bind(target)
-        .execute(pool)
-        .await?;
-    use std::os::unix::fs::PermissionsExt;
-    tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).await?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,14 +57,10 @@ mod tests {
         pool.close().await;
 
         let pool = connect(&path).await.unwrap();
-        let copy_path = directory.path().join(PRE_UPDATE);
-        snapshot(&pool, &copy_path).await.unwrap();
-        snapshot(&pool, &copy_path).await.unwrap();
-        let copy = connect(&copy_path).await.unwrap();
         let tables: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE name = 'from_newer_release'",
         )
-        .fetch_one(&copy)
+        .fetch_one(&pool)
         .await
         .unwrap();
         assert_eq!(tables, 1);
