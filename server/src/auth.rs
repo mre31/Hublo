@@ -623,7 +623,10 @@ async fn login(
         return Err(invalid());
     }
     let _guard = state.0.auth_changes.lock().await;
-    let mut tx = state.0.db.begin().await?;
+    // IMMEDIATE takes the write lock up front. A deferred transaction reads first and then has
+    // to upgrade to a writer, which SQLite refuses at once (no busy wait) when another
+    // connection wrote in between, and the login failed with a 500.
+    let mut tx = state.0.db.begin_with("BEGIN IMMEDIATE").await?;
     let still_current: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM account WHERE id = 1 AND password_hash = ?)",
     )
