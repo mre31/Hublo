@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#edf5f2">
-    <title data-en="Hublo — An open-source desktop for your home server">Hublo — Ev sunucunuz için açık kaynaklı masaüstü</title>
-    <meta name="description" content="Hublo ile Linux sunucunuzdaki dosyaları, uygulamaları ve Docker konteynerlerini tarayıcınızdan yönetin. Açık kaynaklı masaüstünü kurmadan deneyin.">
+    <title data-tr="Hublo — Ev sunucunuz için açık kaynaklı masaüstü">Hublo — An open-source desktop for your home server</title>
+    <meta name="description" content="Manage files, apps and Docker containers on your Linux server from your browser. Try Hublo’s open-source desktop without installing it." data-tr-content="Hublo ile Linux sunucunuzdaki dosyaları, uygulamaları ve Docker konteynerlerini tarayıcınızdan yönetin. Açık kaynaklı masaüstünü kurmadan deneyin.">
     <link rel="icon" href="/hublo.svg" type="image/svg+xml">
     <link rel="preload" href="/images/valley.webp" as="image">
     <link rel="stylesheet" href="/src/style.css">
@@ -20,66 +20,66 @@
     <div class="landscape" id="top">
       <header class="bar">
         <a class="brand" href="#top"><img width="37" height="37" src="/hublo.svg" alt="">Hublo</a>
-        <nav id="nav" aria-label="Menü" data-en-label="Menu">
-          <a href="#ozellikler" data-en="Features">Özellikler</a>
-          <a href="#kurulum" data-en="Installation">Kurulum</a>
-          <a href="#sss" data-en="FAQ">SSS</a>
-          <a href="https://github.com/mre31/Hublo#readme" target="_blank" rel="noopener"><span data-en="Docs">Belgeler</span><i data-icon="ArrowUpRight"></i></a>
+        <nav id="nav" aria-label="Menu" data-tr-label="Menü">
+          <a href="#ozellikler" data-tr="Özellikler">Features</a>
+          <a href="#kurulum" data-tr="Kurulum">Installation</a>
+          <a href="#sss" data-tr="SSS">FAQ</a>
+          <a href="https://github.com/mre31/Hublo#readme" target="_blank" rel="noopener"><span data-tr="Belgeler">Docs</span><i data-icon="ArrowUpRight"></i></a>
         </nav>
         <div class="tools">
           <div class="language">
-            <button class="language-toggle" aria-expanded="false" aria-controls="languages" aria-label="Dil seçin" data-en-label="Select language">
-              <i data-icon="Globe"></i><span>TR</span><i data-icon="ChevronDown"></i>
+            <button class="language-toggle" aria-expanded="false" aria-controls="languages" aria-label="Select language" data-tr-label="Dil seçin">
+              <i data-icon="Globe"></i><span>EN</span><i data-icon="ChevronDown"></i>
             </button>
             <div id="languages" hidden>
-              <button lang="tr" aria-pressed="true">Türkçe<i data-icon="Check"></i></button>
-              <button lang="en" aria-pressed="false">English<i data-icon="Check"></i></button>
+              <button lang="tr" aria-pressed="false">Türkçe<i data-icon="Check"></i></button>
+              <button lang="en" aria-pressed="true">English<i data-icon="Check"></i></button>
             </div>
           </div>
           <a class="repo" href="https://github.com/mre31/Hublo" target="_blank" rel="noopener" aria-label="GitHub">
             <svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span>
           </a>
-          <button class="menu-toggle" aria-label="Menü" data-en-label="Menu" aria-expanded="false" aria-controls="nav"><i data-icon="Menu"></i><i data-icon="X"></i></button>
+          <button class="menu-toggle" aria-label="Menu" data-tr-label="Menü" aria-expanded="false" aria-controls="nav"><i data-icon="Menu"></i><i data-icon="X"></i></button>
         </div>
       </header>
       <main>
         <div class="hero">
           <a class="release" href="https://github.com/mre31/Hublo/releases/tag/v0.3.1" target="_blank" rel="noopener">
-            <span data-en="v0.3.1 is here">v0.3.1 yayında</span><i data-icon="ChevronRight"></i>
+            <span data-tr="v0.3.1 yayında">v0.3.1 is here</span><i data-icon="ChevronRight"></i>
           </a>
-          <h1><span data-en="One desktop for">Ev sunucunuz için</span> <span data-en="your home server.">tek bir masaüstü.</span></h1>
-          <p data-en="Manage files, apps and Docker containers from your browser with Hublo’s open-source desktop.">Dosyalarınızı, uygulamalarınızı ve Docker konteynerlerinizi Hublo’nun açık kaynaklı arayüzüyle tarayıcınızdan yönetin.</p>
+          <h1><span data-tr="Ev sunucunuz için">One desktop for</span> <span data-tr="tek bir masaüstü.">your home server.</span></h1>
+          <p data-tr="Dosyalarınızı, uygulamalarınızı ve Docker konteynerlerinizi Hublo’nun açık kaynaklı arayüzüyle tarayıcınızdan yönetin.">Manage files, apps and Docker containers from your browser with Hublo’s open-source desktop.</p>
           <div class="actions">
-            <a class="primary" href="#kurulum"><i data-icon="Download"></i><span data-en="Install Hublo">Hublo’yu kur</span></a>
-            <button class="secondary" data-demo><i data-icon="Play"></i><span data-en="Live demo">Canlı demo</span></button>
+            <a class="primary" href="#kurulum"><i data-icon="Download"></i><span data-tr="Hublo’yu kur">Install Hublo</span></a>
+            <button class="secondary" data-demo><i data-icon="Play"></i><span data-tr="Canlı demo">Live demo</span></button>
           </div>
         </div>
-        <section class="showcase" id="ozellikler" aria-label="Özellikler" data-en-label="Features">
-          <button class="preview" data-demo aria-label="Canlı demoyu aç" data-en-label="Launch live demo">
-            <img src="/images/desktop-tr.webp" alt="" fetchpriority="high" width="1920" height="1200">
+        <section class="showcase" id="ozellikler" aria-label="Features" data-tr-label="Özellikler">
+          <button class="preview" data-demo aria-label="Launch live demo" data-tr-label="Canlı demoyu aç">
+            <img src="/images/desktop-en.webp" alt="" fetchpriority="high" width="1920" height="1200">
             <span class="expand"><i data-icon="Maximize"></i></span>
           </button>
           <div class="features">
-            <button data-screen="desktop" aria-pressed="true"><i data-icon="Monitor"></i><span data-en="Desktop">Masaüstü</span></button>
-            <button data-screen="files"><i data-icon="Folder"></i><span data-en="Files">Dosyalar</span></button>
+            <button data-screen="desktop" aria-pressed="true"><i data-icon="Monitor"></i><span data-tr="Masaüstü">Desktop</span></button>
+            <button data-screen="files"><i data-icon="Folder"></i><span data-tr="Dosyalar">Files</span></button>
             <button data-screen="docker"><i data-icon="Box"></i>Docker</button>
-            <button data-screen="usage"><i data-icon="Activity"></i><span data-en="Live usage">Canlı kullanım</span></button>
+            <button data-screen="usage"><i data-icon="Activity"></i><span data-tr="Canlı kullanım">Live usage</span></button>
             <button data-screen="terminal"><i data-icon="SquareTerminal"></i>Terminal</button>
-            <button data-screen="settings"><i data-icon="Settings"></i><span data-en="Settings">Ayarlar</span></button>
+            <button data-screen="settings"><i data-icon="Settings"></i><span data-tr="Ayarlar">Settings</span></button>
           </div>
           <p class="caption" aria-live="polite"></p>
         </section>
         <section class="install inner" id="kurulum">
           <div>
-            <h2 data-en="Install Hublo">Hublo’yu kurun</h2>
-            <p data-en="Build Hublo on Fedora, Debian or Ubuntu with systemd and Linux 5.6 or newer. You’ll need Git, a current stable Rust toolchain and Node.js 20 or newer.">Hublo’yu systemd kullanan Fedora, Debian veya Ubuntu’da derleyin. Linux 5.6 veya üzeri, Git, güncel kararlı Rust sürümü ve Node.js 20 veya üzeri gerekir.</p>
-            <p data-en="After installation, open hublo.local on your local network and enter the one-time code from the terminal.">Kurulumdan sonra yerel ağınızda hublo.local adresini açın ve terminaldeki tek kullanımlık kodu girin.</p>
-            <a class="guide" href="https://github.com/mre31/Hublo#install" target="_blank" rel="noopener"><span data-en="Installation guide">Kurulum kılavuzu</span><i data-icon="ArrowUpRight"></i></a>
+            <h2 data-tr="Hublo’yu kurun">Install Hublo</h2>
+            <p data-tr="Hublo’yu systemd kullanan Fedora, Debian veya Ubuntu’da derleyin. Linux 5.6 veya üzeri, Git, güncel kararlı Rust sürümü ve Node.js 20 veya üzeri gerekir.">Build Hublo on Fedora, Debian or Ubuntu with systemd and Linux 5.6 or newer. You’ll need Git, a current stable Rust toolchain and Node.js 20 or newer.</p>
+            <p data-tr="Kurulumdan sonra yerel ağınızda hublo.local adresini açın ve terminaldeki tek kullanımlık kodu girin.">After installation, open hublo.local on your local network and enter the one-time code from the terminal.</p>
+            <a class="guide" href="https://github.com/mre31/Hublo#install" target="_blank" rel="noopener"><span data-tr="Kurulum kılavuzu">Installation guide</span><i data-icon="ArrowUpRight"></i></a>
           </div>
           <div class="terminal">
             <div class="terminal-head">
               <span><i data-icon="SquareTerminal"></i>Terminal</span>
-              <button class="copy"><i data-icon="Copy"></i><span aria-live="polite" data-en="Copy">Kopyala</span></button>
+              <button class="copy"><i data-icon="Copy"></i><span aria-live="polite" data-tr="Kopyala">Copy</span></button>
             </div>
             <pre tabindex="0"><code>git clone https://github.com/mre31/Hublo.git
 cd Hublo
@@ -90,39 +90,66 @@ sudo ./deploy/install.sh</code></pre>
           </div>
         </section>
         <section class="faq inner" id="sss">
-          <h2 data-en="Frequently asked questions">Sık sorulan sorular</h2>
+          <h2 data-tr="Sık sorulan sorular">Frequently asked questions</h2>
           <div class="answers">
             <details>
-              <summary><span data-en="Is Hublo free to use?">Hublo ücretsiz mi?</span><i data-icon="Plus"></i></summary>
-              <p data-en="Yes. Hublo is open source under the MIT license. You can use, modify and share it under the terms of that license.">Evet. Hublo, MIT lisansıyla yayımlanan açık kaynaklı bir proje. Lisans koşulları kapsamında kullanabilir, değiştirebilir ve paylaşabilirsiniz.</p>
+              <summary><span data-tr="Hublo ücretsiz mi?">Is Hublo free to use?</span><i data-icon="Plus"></i></summary>
+              <p data-tr="Evet. Hublo, MIT lisansıyla yayımlanan açık kaynaklı bir proje. Lisans koşulları kapsamında kullanabilir, değiştirebilir ve paylaşabilirsiniz.">Yes. Hublo is open source under the MIT license. You can use, modify and share it under the terms of that license.</p>
             </details>
             <details>
-              <summary><span data-en="Do I need Docker?">Docker kurmam gerekiyor mu?</span><i data-icon="Plus"></i></summary>
-              <p data-en="Hublo runs directly on Linux as a systemd service. Docker is optional and only required to manage containers. If installed, the installer gives the Hublo account Docker group access, equivalent to root privileges.">Hublo Linux üzerinde bir systemd servisi olarak çalışır. Docker yalnızca konteyner yönetimi için gereklidir. Docker kuruluysa yükleyici Hublo hesabını docker grubuna ekler. Bu üyelik root yetkisine eşdeğerdir.</p>
+              <summary><span data-tr="Docker kurmam gerekiyor mu?">Do I need Docker?</span><i data-icon="Plus"></i></summary>
+              <p data-tr="Hublo Linux üzerinde bir systemd servisi olarak çalışır. Docker yalnızca konteyner yönetimi için gereklidir. Docker kuruluysa yükleyici Hublo hesabını docker grubuna ekler. Bu üyelik root yetkisine eşdeğerdir.">Hublo runs directly on Linux as a systemd service. Docker is optional and only required to manage containers. If installed, the installer gives the Hublo account Docker group access, equivalent to root privileges.</p>
             </details>
             <details>
-              <summary><span data-en="Can I connect from outside my home?">Ev dışından bağlanabilir miyim?</span><i data-icon="Plus"></i></summary>
-              <p data-en="Hublo uses plain HTTP on a trusted local network. For remote access, use a VPN or a reverse proxy with TLS. Never expose Hublo directly to the internet.">Hublo, güvenilir bir yerel ağda HTTP üzerinden çalışır. Uzaktan erişmek için VPN veya TLS destekli bir ters vekil sunucu kullanın. Hublo’yu doğrudan internete açmayın.</p>
+              <summary><span data-tr="Ev dışından bağlanabilir miyim?">Can I connect from outside my home?</span><i data-icon="Plus"></i></summary>
+              <p data-tr="Hublo, güvenilir bir yerel ağda HTTP üzerinden çalışır. Uzaktan erişmek için VPN veya TLS destekli bir ters vekil sunucu kullanın. Hublo’yu doğrudan internete açmayın.">Hublo uses plain HTTP on a trusted local network. For remote access, use a VPN or a reverse proxy with TLS. Never expose Hublo directly to the internet.</p>
             </details>
             <details>
-              <summary><span data-en="Can multiple people have their own accounts?">Birden fazla hesap açabilir miyim?</span><i data-icon="Plus"></i></summary>
-              <p data-en="Hublo currently supports a single user. You create the account on first launch with the one-time setup code.">Hublo şu an tek kullanıcıyı destekliyor. Hesabınızı ilk açılışta tek kullanımlık kurulum koduyla oluşturabilirsiniz.</p>
+              <summary><span data-tr="Birden fazla hesap açabilir miyim?">Can multiple people have their own accounts?</span><i data-icon="Plus"></i></summary>
+              <p data-tr="Hublo şu an tek kullanıcıyı destekliyor. Hesabınızı ilk açılışta tek kullanımlık kurulum koduyla oluşturabilirsiniz.">Hublo currently supports a single user. You create the account on first launch with the one-time setup code.</p>
             </details>
           </div>
         </section>
       </main>
-      <footer class="inner">
-        <a class="brand" href="#top"><img width="29" height="29" src="/hublo.svg" alt="">Hublo</a>
-        <a href="https://github.com/mre31/Hublo/blob/main/LICENSE" data-en="MIT License">MIT Lisansı</a>
-        <a href="https://github.com/mre31/Hublo/releases" data-en="Releases">Sürümler</a>
-        <a href="https://github.com/mre31/Hublo">GitHub</a>
+      <footer>
+        <div class="inner">
+          <div class="footer-links" role="navigation" aria-label="Footer" data-tr-label="Alt menü">
+            <div>
+              <h3>Hublo</h3>
+              <a href="#ozellikler" data-tr="Özellikler">Features</a>
+              <a href="#kurulum" data-tr="Kurulum">Installation</a>
+            </div>
+            <div>
+              <h3 data-tr="Kaynaklar">Resources</h3>
+              <a href="https://github.com/mre31/Hublo#readme" data-tr="Belgeler">Docs</a>
+              <a href="#sss" data-tr="SSS">FAQ</a>
+            </div>
+            <div>
+              <h3 data-tr="Proje">Project</h3>
+              <a href="https://github.com/mre31/Hublo">GitHub</a>
+              <a href="https://github.com/mre31/Hublo/releases" data-tr="Sürümler">Releases</a>
+            </div>
+            <div>
+              <h3 data-tr="Açık kaynak">Open source</h3>
+              <a href="https://github.com/mre31/Hublo/blob/main/LICENSE" data-tr="MIT Lisansı">MIT License</a>
+              <a href="https://github.com/mre31/Hublo/issues" data-tr="Hata bildir">Report an issue</a>
+            </div>
+          </div>
+          <a class="footer-art" href="#top" aria-label="Hublo — Back to top" data-tr-label="Hublo — Başa dön">
+            <svg viewBox="0 0 1000 228" aria-hidden="true">
+              <image href="/hublo.svg" width="222" height="222" />
+              <text x="245" y="212" textLength="750" lengthAdjust="spacingAndGlyphs">Hublo</text>
+            </svg>
+          </a>
+          <small class="footer-meta">© <span></span> Hublo</small>
+        </div>
       </footer>
     </div>
     <dialog aria-labelledby="demo-title">
       <div class="demo-bar">
-        <strong id="demo-title"><img width="26" height="26" src="/hublo.svg" alt=""><span data-en="Hublo demo">Hublo demo</span></strong>
-        <span data-en="Runs locally with sample data">Örnek verilerle çalışır</span>
-        <button class="close"><i data-icon="X"></i><span data-en="Close">Kapat</span></button>
+        <strong id="demo-title"><img width="26" height="26" src="/hublo.svg" alt=""><span data-tr="Hublo demo">Hublo demo</span></strong>
+        <span data-tr="Örnek verilerle çalışır">Runs locally with sample data</span>
+        <button class="close"><i data-icon="X"></i><span data-tr="Kapat">Close</span></button>
       </div>
     </dialog>
   </body>

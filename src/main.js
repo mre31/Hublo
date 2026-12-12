@@ -41,7 +41,7 @@ const captions = {
 }
 
 const screens = all('[data-screen]')
-let lang = 'tr'
+let lang = document.documentElement.lang
 let screen = 'desktop'
 function showScreen(next) {
   screen = next
@@ -84,14 +84,19 @@ for (const button of [menu, languages]) {
   })
 }
 
-for (const el of all('[data-en]')) el.dataset.tr = el.textContent
-for (const el of all('[data-en-label]')) el.dataset.trLabel = el.getAttribute('aria-label')
+const translatedText = all('[data-tr]')
+const translatedLabels = all('[data-tr-label]')
+const description = $('meta[name="description"]')
+for (const el of translatedText) el.dataset.en = el.textContent
+for (const el of translatedLabels) el.dataset.enLabel = el.getAttribute('aria-label')
+description.dataset.enContent = description.content
 
 function setLanguage(nextLang) {
-  lang = nextLang === 'en' ? 'en' : 'tr'
+  lang = nextLang === 'tr' ? 'tr' : 'en'
   document.documentElement.lang = lang
-  for (const el of all('[data-en]')) el.textContent = el.dataset[lang]
-  for (const el of all('[data-en-label]')) el.setAttribute('aria-label', el.dataset[lang + 'Label'])
+  for (const el of translatedText) el.textContent = el.dataset[lang]
+  for (const el of translatedLabels) el.setAttribute('aria-label', el.dataset[lang + 'Label'])
+  description.content = description.dataset[lang + 'Content']
   $('.language-toggle span').textContent = lang.toUpperCase()
   for (const option of languageList.children) option.setAttribute('aria-pressed', option.lang === lang)
   showScreen(screen)
@@ -148,3 +153,13 @@ $('.copy').addEventListener('click', async () => {
   clearTimeout(resetCopy)
   resetCopy = setTimeout(() => { status.textContent = status.dataset[lang] }, 2800)
 })
+
+$('.footer-meta span').textContent = new Date().getFullYear()
+const footerArt = $('.footer-art')
+if ('IntersectionObserver' in window) {
+  footerArt.classList.add('reveal')
+  const observer = new IntersectionObserver(([entry]) => {
+    footerArt.classList.toggle('visible', entry.isIntersecting)
+  })
+  observer.observe(footerArt)
+}

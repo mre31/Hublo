@@ -22,6 +22,15 @@ try {
     cpSync(join(web, file), join(staging, file), {recursive: true})
   }
   symlinkSync(join(web, 'node_modules'), join(staging, 'node_modules'), 'dir')
+  const demoHtml = join(staging, 'index.html')
+  writeFileSync(demoHtml, readFileSync(demoHtml, 'utf8')
+    .replace(/(<html\b[^>]*\blang=)"[^"]*"/, '$1"en"')
+    .replace('</head>', `  <script>
+      if (new URLSearchParams(location.search).get('lang') === 'tr') {
+        document.documentElement.lang = 'tr'
+      }
+    </script>
+  </head>`))
   // MemoryRouter keeps the host page's history clean and works on static hosts.
   patch('main.tsx', /BrowserRouter/g, 'MemoryRouter')
   patch('main.tsx', '<MemoryRouter>', `<MemoryRouter initialEntries={[{

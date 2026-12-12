@@ -1,6 +1,6 @@
 # Hublo tanıtım sayfası
 
-Türkçe ve İngilizce içerikli statik Vite projesi. Varsayılan dil Türkçe. Kullanıcının seçimi tarayıcıda saklanır.
+Türkçe ve İngilizce içerikli statik Vite projesi. Varsayılan dil İngilizce. Kullanıcının seçimi tarayıcıda saklanır.
 
 ## Çalıştırma
 
