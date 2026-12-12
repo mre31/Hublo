@@ -211,6 +211,7 @@ h1 span { display: block }
 .features button:hover { background: #ffffff14 }
 .features [aria-pressed=true] { background: #e8f5ec; color: #132c21 }
 .caption { width: min(90%, 590px); margin: auto; color: #cadbd1; line-height: 1.6; min-height: 3.2em; text-wrap: balance }
+.features:has([data-screen="terminal"][aria-pressed="true"]) + .caption { width: min(94%, 820px) }
 
 .install, .faq { display: grid; grid-template-columns: 38fr 55fr; gap: 7%; padding-block: 105px }
 .install { align-items: center }
