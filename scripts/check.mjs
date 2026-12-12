@@ -64,7 +64,7 @@ try {
     })
     await page.goto(origin + '/index.html')
     assert.equal(await page.getAttribute('html', 'lang'), 'en')
-    assert.match(await page.locator('h1').innerText(), /One desktop for/)
+    assert.match(await page.locator('h1').innerText(), /One hub for/)
     assert.match(await page.getAttribute('.preview img', 'src'), /desktop-en\.webp$/)
     await checkLayout(page, width)
     await page.click('.language-toggle')
