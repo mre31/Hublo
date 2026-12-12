@@ -260,7 +260,6 @@ footer { background: linear-gradient(#eff7f1, #d5eade); border-top: 1px solid va
 .footer-links > div { display: grid; justify-items: center; gap: 14px; text-align: center }
 .footer-links > :first-child { justify-items: start; text-align: start }
 .footer-links > :last-child { justify-items: end; text-align: end }
-.footer-links h3 { margin: 0 0 4px; color: var(--text); font-size: 14px; font-weight: 500 }
 .footer-links a { font-size: 15px; font-weight: 700 }
 .footer-meta { display: block; padding-block: 12px; text-align: right; color: var(--text); font-size: 12px }
 .footer-art { display: block; overflow: hidden }
