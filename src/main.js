@@ -155,3 +155,14 @@ $('.copy').addEventListener('click', async () => {
 })
 
 $('.footer-meta span').textContent = new Date().getFullYear()
+
+if ('IntersectionObserver' in window) {
+  const footerArt = $('.footer-art')
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return
+    footerArt.classList.add('revealed')
+    observer.disconnect()
+  }, { threshold: 0.15 })
+
+  observer.observe(footerArt)
+}
