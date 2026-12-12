@@ -238,14 +238,43 @@ details { border-bottom: 1px solid var(--line) }
 details[open] svg { transform: rotate(45deg) }
 details:first-child summary { padding-top: 8px }
 .answers p { margin: 0 0 24px }
+:root:has(.answers summary:is(:focus, :hover)) { overflow-anchor: none }
+
+@supports selector(::details-content) and (transition-behavior: allow-discrete) {
+  @media (prefers-reduced-motion: no-preference) {
+    .answers details::details-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      overflow: hidden;
+      transition: grid-template-rows .28s ease, content-visibility .28s allow-discrete;
+    }
+    .answers details[open]::details-content { grid-template-rows: 1fr }
+    .answers p { margin: 0; overflow: hidden }
+    .answers p::after { content: ''; display: block; height: 24px }
+    .answers summary svg { transition: transform .28s ease }
+  }
+}
+
 footer { background: linear-gradient(#eff7f1, #d5eade); border-top: 1px solid var(--line) }
 .footer-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 16px; padding-block: clamp(44px, 6vw, 84px); border-bottom: 1px solid #1067452b }
-.footer-links div { display: grid; justify-items: start; gap: 14px }
+.footer-links > div { display: grid; justify-items: center; gap: 14px; text-align: center }
+.footer-links > :first-child { justify-items: start; text-align: start }
+.footer-links > :last-child { justify-items: end; text-align: end }
 .footer-links h3 { margin: 0 0 4px; color: var(--text); font-size: 14px; font-weight: 500 }
 .footer-links a { font-size: 15px; font-weight: 700 }
-.footer-art { display: block; overflow: hidden; padding-top: clamp(20px, 3vw, 36px) }
-.footer-art svg { display: block; width: 100%; height: auto; fill: var(--green); font-size: 278px; font-weight: 800; letter-spacing: -.055em; mask-image: linear-gradient(#000a, #0004 66%, transparent 98%) }
-.footer-meta { display: block; padding: 4px 0 14px; text-align: right; color: var(--text); font-size: 12px }
+.footer-meta { display: block; padding-block: 12px; text-align: right; color: var(--text); font-size: 12px }
+.footer-art { display: block; overflow: hidden }
+.footer-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: -3.5%;
+  fill: var(--green);
+  font-size: 278px;
+  font-weight: 800;
+  letter-spacing: -.055em;
+  mask-image: linear-gradient(#000a, #0005);
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .footer-art.reveal svg { transform: translateY(100%); transition: transform .9s cubic-bezier(.2,.75,.24,1) }
@@ -358,6 +387,8 @@ iframe { width: 100%; border: 0; flex: 1 }
   .terminal-head { padding: 13px 17px }
   summary { font-size: 17px }
   .footer-links { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .footer-links > :nth-child(odd) { justify-items: start; text-align: start }
+  .footer-links > :nth-child(even) { justify-items: end; text-align: end }
   .footer-links a { font-size: 14px }
   .footer-meta { font-size: 11px }
 
