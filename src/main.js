@@ -19,8 +19,8 @@ const captions = {
     en: 'Group your favorite apps and check their status right from the desktop.',
   },
   files: {
-    tr: 'Dosyalarınızı yükleyin, arayın ve önizleyin. USB disklerinize ve ağ paylaşımlarınıza aynı pencereden erişin.',
-    en: 'Upload, search and preview files. Access USB drives and network shares in the same window.',
+    tr: 'Dosya, USB ve ağ: yükle, ara, önizle.',
+    en: 'Files, USB & shares: upload, find, preview.',
   },
   docker: {
     tr: 'Konteynerleri başlatın, durdurun veya güncelleyin. Sorun çıktığında günlükleri canlı izleyin.',
