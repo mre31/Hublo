@@ -15,6 +15,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { api } from '../../api/client';
 import { ApiError, NetworkShare, Settings, SystemInfo, User, Wallpaper, WidgetId } from '../../api/types';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -1138,14 +1140,39 @@ const UpdatesPanel: React.FC = () => {
         <p className="px-1 text-[0.84375rem] text-[var(--text-2)]">{t('settings.updateUnavailable')}</p>
       )}
 
-      {data?.available && latest && (
+      {latest && (
         <div className="rounded-[22px] bg-[var(--surface-1)] border border-[var(--border)] p-5">
-          <a href={latest.url} target="_blank" rel="noreferrer" className="text-[0.875rem] font-medium text-white underline">
-            {t('settings.releaseNotes')}
-          </a>
-          {latest.notes && (
-            <div className="mt-2 max-h-[30dvh] overflow-auto whitespace-pre-wrap break-words text-[0.8125rem] text-[var(--text-2)]">
-              {latest.notes}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h3 className="text-[0.875rem] font-medium text-white">{t('settings.releaseNotes')}</h3>
+            <a href={latest.url} target="_blank" rel="noreferrer" className="text-[0.8125rem] text-[var(--text)] underline underline-offset-2">
+              {t('settings.openReleaseOnGitHub')}
+            </a>
+          </div>
+          {latest.notes.trim() && (
+            <div className="release-notes mt-3 text-[0.875rem] leading-relaxed text-[var(--text)]">
+              <Markdown
+                remarkPlugins={[remarkGfm]}
+                urlTransform={(url) => {
+                  if (!url || url.startsWith('#')) return url;
+                  try {
+                    return defaultUrlTransform(new URL(url, latest.url).href);
+                  } catch {
+                    return '';
+                  }
+                }}
+                components={{
+                  a: ({ node: _node, href, ...props }) => (
+                    <a {...props} href={href} target={href?.startsWith('#') ? undefined : '_blank'} rel="noreferrer" />
+                  ),
+                  table: ({ children }) => (
+                    <div className="overflow-x-auto">
+                      <table>{children}</table>
+                    </div>
+                  ),
+                }}
+              >
+                {latest.notes}
+              </Markdown>
             </div>
           )}
         </div>

@@ -66,6 +66,75 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.release-notes {
+  overflow-wrap: anywhere;
+}
+
+.release-notes > * + *,
+.release-notes :is(blockquote, li) > * + * {
+  margin-block-start: 0.75em;
+}
+
+.release-notes :is(h1, h2, h3, h4, h5, h6) {
+  color: white;
+  font-weight: 600;
+}
+
+.release-notes :is(h1, h2) {
+  font-size: 1.125em;
+}
+
+.release-notes a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.release-notes :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.release-notes ul {
+  list-style: disc;
+}
+
+.release-notes ol {
+  list-style: decimal;
+}
+
+.release-notes .task-list-item {
+  list-style: none;
+}
+
+.release-notes blockquote {
+  border-inline-start: 3px solid var(--border-strong);
+  padding-inline-start: 0.75em;
+  color: var(--text-2);
+}
+
+.release-notes :is(pre, :not(pre) > code) {
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.release-notes code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.release-notes :not(pre) > code {
+  padding: 0.15em 0.35em;
+}
+
+.release-notes pre {
+  overflow-x: auto;
+  padding: 0.75em;
+}
+
+.release-notes :is(th, td) {
+  border: 1px solid var(--border-strong);
+  padding: 0.35em 0.65em;
+}
+
 /* Glass surfaces */
 .hublo-window {
   /* No backdrop-filter: the wallpaper behind an open window is already
