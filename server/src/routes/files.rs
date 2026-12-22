@@ -2,10 +2,13 @@ use std::{
     collections::HashSet,
     ffi::OsStr,
     fs,
-    io::{self, BufReader},
+    io::{self, BufReader, Read},
     os::unix::fs::MetadataExt,
     path::{Path as FsPath, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -125,6 +128,8 @@ struct RawFile {
 struct Thumbnail {
     path: String,
     size: Option<u32>,
+    /// Changes with the file, so a URL that carries it never needs revalidating.
+    v: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -318,6 +323,33 @@ fn video_format(path: &FsPath) -> Option<&'static str> {
     }
 }
 
+/// `.ts` and `.mts` name both TypeScript sources and MPEG transport streams. Only a look at the
+/// content tells them apart; a transport stream is full of bytes that are not UTF-8 text.
+fn is_script(node: &Node, name: &str) -> bool {
+    let ambiguous = FsPath::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ts") || ext.eq_ignore_ascii_case("mts"));
+    if !ambiguous {
+        return false;
+    }
+    let mut sample = Vec::new();
+    let Ok(file) = node.read() else {
+        return false;
+    };
+    if file.take(1024).read_to_end(&mut sample).is_err() || sample.contains(&0) {
+        return false;
+    }
+    // The sample may end in the middle of a character; that is not an error.
+    std::str::from_utf8(&sample).map_or_else(|error| error.error_len().is_none(), |_| true)
+}
+
+fn file_mime(node: &Node, name: &str) -> Option<mime_guess::Mime> {
+    if is_script(node, name) {
+        return Some(mime_guess::mime::TEXT_PLAIN);
+    }
+    mime_guess::from_path(name).first()
+}
+
 fn entry(node: &Node, path: &VirtualPath, video: bool) -> FileEntry {
     entry_with(node, path, video, true)
 }
@@ -336,21 +368,20 @@ fn entry_with(node: &Node, path: &VirtualPath, video: bool, count_children: bool
         |_| crate::timestamp(0),
         |value| chrono::DateTime::<Utc>::from(value).to_rfc3339_opts(SecondsFormat::Nanos, true),
     );
+    let mime = if dir { None } else { file_mime(node, name) };
+    let has_thumbnail = !dir
+        && (image_format(file).is_some()
+            || (video
+                && video_format(file).is_some()
+                && mime.as_ref().is_none_or(|mime| mime.type_() != "text")));
     FileEntry {
         name: name.to_owned(),
         path: path.to_string(),
         kind: if dir { "dir" } else { "file" },
         size: if dir { 0 } else { node.metadata.len() },
         modified,
-        mime: if dir {
-            None
-        } else {
-            mime_guess::from_path(file)
-                .first()
-                .map(|mime| mime.to_string())
-        },
-        has_thumbnail: !dir
-            && (image_format(file).is_some() || (video && video_format(file).is_some())),
+        mime: mime.map(|mime| mime.to_string()),
+        has_thumbnail,
         child_count: if dir && count_children {
             node.children().ok().and_then(|mut entries| {
                 entries
@@ -480,10 +511,23 @@ fn disposition(name: &str) -> String {
     )
 }
 
-fn raw_headers(path: &VirtualPath, download: bool) -> HeaderMap {
+/// Large enough that the disk read, not the hop to the blocking pool for each chunk, sets the pace.
+const STREAM_CHUNK: usize = 256 * 1024;
+
+/// Whether `If-None-Match` shows that the client already holds this exact version.
+fn not_modified(request: &HeaderMap, etag: &str) -> bool {
+    request
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .any(|value| value == "*" || value.strip_prefix("W/").unwrap_or(value) == etag)
+}
+
+fn raw_headers(path: &VirtualPath, mime: Option<&mime_guess::Mime>, download: bool) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    let mime = mime_guess::from_path(path.name()).first_or_octet_stream();
-    let mime = mime.essence_str();
+    let mime = mime.map_or("application/octet-stream", |mime| mime.essence_str());
     let pdf = mime == "application/pdf" && !download;
     let raster = matches!(
         mime,
@@ -565,7 +609,7 @@ async fn raw(
     }
     let (location, path) = locate(&state, &query.path).await?;
     let file_path = path.clone();
-    let (file, size, etag, modified) = blocking(move || {
+    let (file, mime, size, etag, modified) = blocking(move || {
         let node = location.open()?.resolve(&file_path)?;
         let meta = &node.metadata;
         let etag = format!(
@@ -577,11 +621,12 @@ async fn raw(
         );
         let modified = chrono::DateTime::from_timestamp(meta.mtime(), 0)
             .map(|time| time.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
-        Ok((node.read()?, meta.len(), etag, modified))
+        let mime = file_mime(&node, file_path.name());
+        Ok((node.read()?, mime, meta.len(), etag, modified))
     })
     .await?;
     let mut file = tokio::fs::File::from_std(file);
-    let mut headers = raw_headers(&path, query.download == Some(1));
+    let mut headers = raw_headers(&path, mime.as_ref(), query.download == Some(1));
     headers.insert(
         header::ETAG,
         HeaderValue::from_str(&etag).expect("valid etag"),
@@ -629,6 +674,10 @@ async fn raw(
     if method == Method::GET && starts_at_zero {
         record_recent(&state, &path.to_string()).await?;
     }
+    if not_modified(&request, &etag) {
+        headers.remove(header::CONTENT_TYPE);
+        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+    }
     let status = if partial.is_some() {
         StatusCode::PARTIAL_CONTENT
     } else {
@@ -648,7 +697,7 @@ async fn raw(
                     let start = format!("--{boundary}\r\nContent-Type: {}\r\nContent-Range: {}\r\n\r\n", mime.to_str().unwrap_or_default(), content_range(&range, size));
                     yield Bytes::from(start);
                     file.seek(std::io::SeekFrom::Start(range.start)).await?;
-                    let mut reader = ReaderStream::new((&mut file).take(range.len()));
+                    let mut reader = ReaderStream::with_capacity((&mut file).take(range.len()), STREAM_CHUNK);
                     while let Some(chunk) = reader.next().await {
                         yield chunk?;
                     }
@@ -666,11 +715,14 @@ async fn raw(
             );
             headers.insert(header::CONTENT_LENGTH, HeaderValue::from(range.len()));
             file.seek(std::io::SeekFrom::Start(range.start)).await?;
-            Body::from_stream(ReaderStream::new(file.take(range.len())))
+            Body::from_stream(ReaderStream::with_capacity(
+                file.take(range.len()),
+                STREAM_CHUNK,
+            ))
         }
         None => {
             headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
-            Body::from_stream(ReaderStream::new(file))
+            Body::from_stream(ReaderStream::with_capacity(file, STREAM_CHUNK))
         }
     };
     Ok((status, headers, body).into_response())
@@ -689,6 +741,7 @@ async fn record_recent(state: &AppState, path: &str) -> Result<()> {
 async fn thumbnail(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<Thumbnail>,
+    request: HeaderMap,
 ) -> Result<Response> {
     let (location, path) = locate(&state, &query.path).await?;
     let size = query.size.unwrap_or(256);
@@ -698,12 +751,12 @@ async fn thumbnail(
         ));
     }
     let data = state.0.config.data_dir.clone();
-    let (node, cached, format, video) = blocking(move || {
+    let (node, etag, cached, format, video) = blocking(move || {
         let node = location.open()?.resolve(&path)?;
         node.regular()?;
         let file = FsPath::new(path.name());
         let format = image_format(file);
-        let video = video_format(file);
+        let video = video_format(file).filter(|_| !is_script(&node, path.name()));
         if format.is_none() && video.is_none() {
             return Err(AppError::not_found("Thumbnail unavailable"));
         }
@@ -721,14 +774,28 @@ async fn thumbnail(
         ] {
             hash.update(number.to_le_bytes());
         }
-        let cached = data
-            .join("thumbs")
-            .join(format!("{}.webp", hex::encode(hash.finalize())));
-        Ok((node, cached, format, video))
+        let hash = hex::encode(hash.finalize());
+        let cached = data.join("thumbs").join(format!("{hash}.webp"));
+        Ok((node, format!("\"{hash}\""), cached, format, video))
     })
     .await?;
+    let caching = [
+        (
+            header::CACHE_CONTROL,
+            if query.v.is_some() {
+                "private, max-age=604800"
+            } else {
+                "private, no-cache"
+            }
+            .to_owned(),
+        ),
+        (header::ETAG, etag),
+    ];
+    if not_modified(&request, &caching[1].1) {
+        return Ok((StatusCode::NOT_MODIFIED, caching).into_response());
+    }
     if let Ok(bytes) = tokio::fs::read(&cached).await {
-        return Ok(([(header::CONTENT_TYPE, "image/webp")], bytes).into_response());
+        return Ok((caching, [(header::CONTENT_TYPE, "image/webp")], bytes).into_response());
     }
     // A video that failed to render once is remembered so ffmpeg is not rerun on every request.
     let failed = cached.with_extension("fail");
@@ -795,7 +862,7 @@ async fn thumbnail(
         Ok(bytes)
     })
     .await?;
-    Ok(([(header::CONTENT_TYPE, "image/webp")], bytes).into_response())
+    Ok((caching, [(header::CONTENT_TYPE, "image/webp")], bytes).into_response())
 }
 
 const UPLOAD_IDLE: Duration = Duration::from_secs(30);
@@ -1482,6 +1549,14 @@ async fn delete_trash(
     Ok(StatusCode::NO_CONTENT)
 }
 
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 async fn search(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<Search>,
@@ -1489,6 +1564,10 @@ async fn search(
     let (loc, path) = locate(&state, query.path.as_deref().unwrap_or("/home")).await?;
     let limit = query.limit.unwrap_or(200).clamp(1, MAX_SEARCH_RESULTS);
     let video = state.0.ffmpeg.is_some();
+    // The walk runs on a blocking thread, which outlives this future. When the client goes away
+    // axum drops the future, and the guard with it, so the walk can stop too.
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let _guard = CancelOnDrop(cancelled.clone());
     blocking(move || {
         let root = loc.open()?;
         root.resolve(&path)?.dir()?;
@@ -1510,6 +1589,9 @@ async fn search(
                 continue;
             };
             for child in children.flatten() {
+                if cancelled.load(Ordering::Relaxed) {
+                    return Ok(Json(entries));
+                }
                 let Some(name) = visible_name(&child) else {
                     continue;
                 };
@@ -1624,6 +1706,10 @@ async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result
     let query = query.ok_or_else(|| AppError::invalid("Specify at least one path"))?;
     let fields: Vec<(String, String)> =
         serde_urlencoded::from_str(&query).map_err(|error| AppError::invalid(error.to_string()))?;
+    // Lets the browser learn about a limit before it starts a download it cannot inspect.
+    let check = fields
+        .iter()
+        .any(|(key, value)| key == "check" && value == "1");
     let paths: Vec<_> = fields
         .into_iter()
         .filter_map(|(key, value)| (key == "paths").then_some(value))
@@ -1659,7 +1745,10 @@ async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result
         plan_zip(sources, &limits)
     })
     .await?;
-    let (sender, receiver) = tokio::io::duplex(64 * 1024);
+    if check {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    let (sender, receiver) = tokio::io::duplex(2 * STREAM_CHUNK);
     let worker_slot = slot.clone();
     let job = tokio::spawn(async move {
         let _slot = worker_slot;
@@ -1667,7 +1756,7 @@ async fn zip(State(state): State<AppState>, RawQuery(query): RawQuery) -> Result
     });
     let stream = async_stream::try_stream! {
         let _slot = slot;
-        let mut reader = ReaderStream::new(receiver);
+        let mut reader = ReaderStream::with_capacity(receiver, STREAM_CHUNK);
         while let Some(chunk) = reader.next().await { yield chunk?; }
         job.await.map_err(io::Error::other)?.map_err(io::Error::other)?;
         Ok::<(), io::Error>(())?;
@@ -1793,6 +1882,70 @@ fn zip_node(root: &Node, relative: &[String]) -> Result<Option<Node>> {
     Ok(node)
 }
 
+/// Formats that are compressed already: deflating them again costs a lot of CPU and saves nothing.
+fn is_compressed(name: &str) -> bool {
+    FsPath::new(name)
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "jpg"
+                    | "jpeg"
+                    | "png"
+                    | "gif"
+                    | "webp"
+                    | "avif"
+                    | "heic"
+                    | "heif"
+                    | "jxl"
+                    | "mp4"
+                    | "m4v"
+                    | "mov"
+                    | "mkv"
+                    | "webm"
+                    | "avi"
+                    | "mpg"
+                    | "mpeg"
+                    | "m2ts"
+                    | "wmv"
+                    | "flv"
+                    | "3gp"
+                    | "ogv"
+                    | "mp3"
+                    | "m4a"
+                    | "aac"
+                    | "ogg"
+                    | "oga"
+                    | "opus"
+                    | "flac"
+                    | "wma"
+                    | "zip"
+                    | "gz"
+                    | "tgz"
+                    | "bz2"
+                    | "xz"
+                    | "txz"
+                    | "zst"
+                    | "br"
+                    | "lz4"
+                    | "7z"
+                    | "rar"
+                    | "jar"
+                    | "apk"
+                    | "docx"
+                    | "xlsx"
+                    | "pptx"
+                    | "odt"
+                    | "ods"
+                    | "odp"
+                    | "epub"
+                    | "woff"
+                    | "woff2"
+            )
+        })
+}
+
 async fn write_zip(sender: tokio::io::DuplexStream, plan: ZipPlan) -> anyhow::Result<()> {
     let mut zip = ZipFileWriter::with_tokio(sender).force_zip64();
     let roots = Arc::new(plan.roots);
@@ -1812,10 +1965,19 @@ async fn write_zip(sender: tokio::io::DuplexStream, plan: ZipPlan) -> anyhow::Re
             })
             .await
             .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-            let builder = ZipEntryBuilder::new(name.into(), Compression::Deflate);
+            let builder = if is_compressed(&name) {
+                ZipEntryBuilder::new(name.into(), Compression::Stored)
+                    .compressed_size(size)
+                    .uncompressed_size(size)
+            } else {
+                ZipEntryBuilder::new(name.into(), Compression::Deflate)
+            };
             let mut entry = zip.write_entry_stream(builder).await?;
-            let mut file = tokio::fs::File::from_std(file).take(size).compat();
-            let copied = futures_util::io::copy(&mut file, &mut entry).await?;
+            let file = futures_util::io::BufReader::with_capacity(
+                STREAM_CHUNK,
+                tokio::fs::File::from_std(file).take(size).compat(),
+            );
+            let copied = futures_util::io::copy_buf(file, &mut entry).await?;
             anyhow::ensure!(copied == size, "ZIP input changed during download");
             entry.close().await?;
         } else {

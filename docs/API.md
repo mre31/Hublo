@@ -260,9 +260,9 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | GET | `/api/files/locations` | | `Location[]` |
 | GET | `/api/files/list?path=&showHidden=false` | | `{ path: string; entries: FileEntry[] }` (dirs first, then name, natural sort) |
 | GET | `/api/files/stat?path=` | | `FileEntry` |
-| GET | `/api/files/raw?path=&download=0\|1` | | file bytes with **HTTP Range support**, sandbox and attachment rules below |
-| GET | `/api/files/thumbnail?path=&size=256` | | `image/webp`; cached on disk under data dir; `404` if not thumbnailable |
-| GET | `/api/files/zip?paths=a&paths=b` | | streamed ZIP download of directories and files, or `413 zip_limit` / `503 zip_busy` |
+| GET | `/api/files/raw?path=&download=0\|1` | | file bytes with **HTTP Range support** and `ETag` (`304` on a matching `If-None-Match`), sandbox and attachment rules below |
+| GET | `/api/files/thumbnail?path=&size=256` | | `image/webp`; cached on disk under data dir; `404` if not thumbnailable. Carries an `ETag`; with `&v=<anything that changes with the file>` the browser may keep it for 7 days without asking |
+| GET | `/api/files/zip?paths=a&paths=b[&check=1]` | | streamed ZIP download of directories and files, or `413 zip_limit` / `503 zip_busy`; `check=1` only runs the checks and answers 204 |
 | POST | `/api/files/upload?path=<dir>` | multipart, one or more `file` parts; filename may include sub-paths (`a/b.txt`) for folder upload | `FileEntry[]`; name collision → `name (1).ext` |
 | POST | `/api/files/mkdir` | `{ path }` (full virtual path of new dir) | `FileEntry` |
 | POST | `/api/files/rename` | `{ path, newName }` | `FileEntry` |
@@ -272,7 +272,7 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | GET | `/api/files/trash` | | `TrashItem[]` |
 | POST | `/api/files/trash/restore` | `{ ids: string[] }` | 204 |
 | DELETE | `/api/files/trash` | `{ ids?: string[] }` (omit = empty all) | 204 |
-| GET | `/api/files/search?q=&path=/home&limit=200` | | `FileEntry[]` (case-insensitive name match, recursive) |
+| GET | `/api/files/search?q=&path=/home&limit=200` | | `FileEntry[]` (case-insensitive name match, recursive). Stops when the client disconnects |
 | GET | `/api/files/recents` | | `FileEntry[]` (last 50 opened/uploaded via Hublo) |
 | GET | `/api/files/favorites` | | `string[]` (virtual dir paths) |
 | PUT | `/api/files/favorites` | `{ paths: string[] }` | 204 |
@@ -280,7 +280,7 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 
 Raw responses permit inline raster images, audio, video, plain text, and PDFs. Text and structured markup are served as `text/plain; charset=utf-8`. Markup such as HTML, SVG, and RSS, other formats outside the inline list, and any request with `download=1` get attachment disposition. The raw sandbox allows same-origin media reloads for inline audio and video tabs while keeping scripts disabled. Inline PDFs use `default-src 'none'; object-src 'self'; frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` so they can load in Hublo's preview iframe.
 
-ZIP downloads check their uncompressed size and entry count before streaming. Defaults are 10 GiB, 10,000 entries, and two concurrent archives. An archive may include up to 256 selected top-level paths.
+ZIP downloads check their uncompressed size and entry count before streaming. Formats that are compressed already (photos, video, music, archives) are stored without deflating them again. Defaults are 10 GiB, 10,000 entries, and two concurrent archives. An archive may include up to 256 selected top-level paths.
 
 Uploads stage to disk and publish after reading the multipart request. The configured `max_upload_bytes` limits the whole request, including multipart overhead, and defaults to 10 GiB. There is a 256-file limit per request. Either limit returns `413 upload_limit`. A transfer stalled for 30 seconds returns `408 upload_timeout`.
 

@@ -121,14 +121,21 @@ export function isPreviewablePdf(name: string, mime: string | null): boolean {
   return mime === 'application/pdf' || getExtension(name) === 'pdf';
 }
 
+// Text files whose name says what they are instead of an extension.
+const TEXT_NAMES =
+  /^(?:(?:docker|container|make|caddy|gem|jenkins|vagrant)file(?:\..+)?|\.env(?:\..+)?|\.(?:git|docker|npm|eslint|prettier)ignore|\.gitattributes|\.gitmodules|\.editorconfig|\.npmrc|\.(?:bash|zsh)rc|\.(?:bash_|z)?profile|license|readme|changelog|authors)$/i;
+
 export function isPreviewableText(name: string, mime: string | null): boolean {
+  // A .ts or .mts recording: reading it as text would load the whole video into memory.
+  if (mime?.startsWith('video/')) return false;
   if (mime?.startsWith('text/') || mime?.endsWith('+xml')) return true;
   if (mime && ['application/json', 'application/xml', 'application/javascript', 'application/x-yaml'].includes(mime)) {
     return true;
   }
+  if (TEXT_NAMES.test(name)) return true;
   return [
     'txt', 'md', 'json', 'yml', 'yaml', 'toml', 'ini', 'conf', 'cfg', 'env',
-    'sh', 'bash', 'zsh', 'ts', 'tsx', 'js', 'jsx', 'css', 'html', 'xml', 'svg',
+    'sh', 'bash', 'zsh', 'ts', 'mts', 'cts', 'tsx', 'js', 'jsx', 'css', 'html', 'xml', 'svg',
     'rs', 'py', 'go', 'c', 'cpp', 'h', 'java', 'sql', 'csv', 'log', 'dockerfile',
   ].includes(getExtension(name));
 }

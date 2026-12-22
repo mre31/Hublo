@@ -196,7 +196,8 @@ export const FilesWindow: React.FC = () => {
 
   const searchListing = useQuery({
     queryKey: ['file-search', currentPath, debouncedSearch],
-    queryFn: () => api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home'),
+    queryFn: ({ signal }) =>
+      api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home', signal),
     enabled: view === 'dir' && debouncedSearch.length > 0,
   });
 
@@ -556,7 +557,7 @@ export const FilesWindow: React.FC = () => {
     }
   };
 
-  const handleDownload = (paths: string[]) => {
+  const handleDownload = async (paths: string[]) => {
     paths = paths.filter((path) => listedPaths.has(path));
     if (paths.length === 0) return;
     if (paths.length === 1) {
@@ -566,7 +567,17 @@ export const FilesWindow: React.FC = () => {
         return;
       }
     }
-    triggerZipDownload(paths);
+    try {
+      await triggerZipDownload(paths);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null;
+      pushToast({
+        kind: 'error',
+        title: t('files.zipFailed'),
+        subtitle:
+          code === 'zip_limit' ? t('files.zipTooLarge') : code === 'zip_busy' ? t('files.zipBusy') : undefined,
+      });
+    }
   };
 
   const toggleFavorite = async (dirPath: string) => {
@@ -1527,7 +1538,7 @@ const FileItem = React.memo(function FileItem({
   } : undefined;
 
   if (grid) {
-    const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, 256) : null;
+    const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, `${entry.modified}-${entry.size}`) : null;
     const isVid = isPreviewableVideo(entry.name, entry.mime);
     return (
       <div

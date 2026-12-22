@@ -95,7 +95,7 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts?: { skipAuthRedirect?: boolean },
+  opts?: { skipAuthRedirect?: boolean; signal?: AbortSignal },
 ): Promise<T> {
   const key = sessionKey();
   if (mock) {
@@ -128,6 +128,7 @@ async function request<T>(
     credentials: 'include',
     headers,
     body: fetchBody,
+    signal: opts?.signal,
   });
 
   if (res.status === 401 && path !== '/auth/login') {
@@ -251,16 +252,16 @@ export function getFileRawUrl(path: string, download = false): string {
   return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}${mediaParam()}`;
 }
 
-export function getFileThumbnailUrl(path: string, size = 256): string | null {
+/** `version` must change with the file: the browser keeps the image without asking again. */
+export function getFileThumbnailUrl(path: string, version: string, size = 256): string | null {
   if (mock) {
     return mock.getMockThumbnailUrl(path);
   }
-  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}${mediaParam()}`;
+  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}&v=${encodeURIComponent(version)}${mediaParam()}`;
 }
 
-export function getFilesZipUrl(paths: string[]): string {
-  const qs = paths.map((p) => `paths=${encodeURIComponent(p)}`).join('&');
-  return `/api/files/zip?${qs}${mediaParam()}`;
+function zipPath(paths: string[]): string {
+  return `/files/zip?${paths.map((p) => `paths=${encodeURIComponent(p)}`).join('&')}`;
 }
 
 export async function fetchFileText(path: string): Promise<{ text: string; editable: boolean }> {
@@ -304,7 +305,8 @@ export function triggerFileDownload(path: string, filename: string) {
   a.remove();
 }
 
-export function triggerZipDownload(paths: string[]) {
+/** Rejects with the server's reason when the selection cannot be zipped. */
+export async function triggerZipDownload(paths: string[]): Promise<void> {
   if (mock) {
     const manifest = `Hublo Mock ZIP Manifest\nFiles:\n${paths.join('\n')}\n`;
     const blob = new Blob([manifest], { type: 'text/plain' });
@@ -318,7 +320,14 @@ export function triggerZipDownload(paths: string[]) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return;
   }
-  window.location.href = getFilesZipUrl(paths);
+  await request<void>('GET', `${zipPath(paths)}&check=1`);
+  // A link with `download` never replaces the app, even if the request fails after all.
+  const a = document.createElement('a');
+  a.href = `/api${zipPath(paths)}${mediaParam()}`;
+  a.download = 'hublo-files.zip';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 export function openSocket(apiPath: string): WebSocket | null {
@@ -512,8 +521,13 @@ export const api = {
   fileTrashRestore: (ids: string[]) => request<void>('POST', '/files/trash/restore', { ids }),
   fileTrashDelete: (ids?: string[]) =>
     request<void>('DELETE', '/files/trash', ids ? { ids } : {}),
-  fileSearch: (q: string, path = '/home', limit = 200) =>
-    request<FileEntry[]>('GET', `/files/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(path)}&limit=${limit}`),
+  fileSearch: (q: string, path = '/home', signal?: AbortSignal, limit = 200) =>
+    request<FileEntry[]>(
+      'GET',
+      `/files/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(path)}&limit=${limit}`,
+      undefined,
+      { signal },
+    ),
   fileRecents: () => request<FileEntry[]>('GET', '/files/recents'),
   fileFavorites: () => request<string[]>('GET', '/files/favorites'),
   fileSetFavorites: (paths: string[]) => request<void>('PUT', '/files/favorites', { paths }),
