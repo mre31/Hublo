@@ -718,6 +718,11 @@ async fn zip_and_upload_limits_apply_to_the_whole_selection() {
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(json_body(response).await["error"]["code"], "zip_limit");
     }
+    // A check reports the same limits, sends no archive and leaves the only slot free.
+    let checked = fixture.send(zip("paths=/home&check=1")).await;
+    assert_eq!(json_body(checked).await["error"]["code"], "zip_limit");
+    let checked = fixture.send(zip("paths=/home/one.txt&check=1")).await;
+    assert_eq!(checked.status(), StatusCode::NO_CONTENT);
     let first = fixture.send(zip("paths=/home/one.txt")).await;
     assert_eq!(first.status(), StatusCode::OK);
     assert_eq!(
@@ -998,4 +1003,156 @@ async fn if_range_and_restore_into_a_deleted_folder() {
         .await;
     assert_eq!(restored.status(), StatusCode::NO_CONTENT);
     assert!(files.join("a/b/note.txt").exists());
+}
+
+#[tokio::test]
+async fn unchanged_files_and_thumbnails_are_not_sent_again() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    std::fs::write(files.join("note.txt"), b"first").unwrap();
+    image::RgbImage::new(8, 8)
+        .save(files.join("photo.png"))
+        .unwrap();
+    let get = |path: &str, etag: Option<&str>| {
+        let mut builder = request(Method::GET, &format!("{path}&mk={}", session.media))
+            .header(header::COOKIE, &session.cookie);
+        if let Some(etag) = etag {
+            builder = builder.header(header::IF_NONE_MATCH, etag);
+        }
+        builder.body(Body::empty()).unwrap()
+    };
+    for (path, cache) in [
+        ("/api/files/raw?path=/home/note.txt", "private, no-cache"),
+        (
+            "/api/files/thumbnail?path=/home/photo.png",
+            "private, no-cache",
+        ),
+        (
+            "/api/files/thumbnail?path=/home/photo.png&v=1",
+            "private, max-age=604800",
+        ),
+    ] {
+        let full = fixture.send(get(path, None)).await;
+        assert_eq!(full.status(), StatusCode::OK, "{path}");
+        assert_eq!(full.headers()[header::CACHE_CONTROL], cache);
+        let etag = full.headers()[header::ETAG].to_str().unwrap().to_owned();
+        for value in [etag.clone(), format!("\"other\", W/{etag}")] {
+            let same = fixture.send(get(path, Some(&value))).await;
+            assert_eq!(same.status(), StatusCode::NOT_MODIFIED, "{path}");
+            assert_eq!(same.headers()[header::ETAG], etag.as_str());
+            assert!(to_bytes(same.into_body(), 16).await.unwrap().is_empty());
+        }
+        let other = fixture.send(get(path, Some("\"other\""))).await;
+        assert_eq!(other.status(), StatusCode::OK);
+        if path.contains("note.txt") {
+            std::fs::write(files.join("note.txt"), b"second version").unwrap();
+            let changed = fixture.send(get(path, Some(&etag))).await;
+            assert_eq!(changed.status(), StatusCode::OK);
+            let body = to_bytes(changed.into_body(), 64).await.unwrap();
+            assert_eq!(&body[..], b"second version");
+        }
+    }
+}
+
+#[tokio::test]
+async fn typescript_is_text_and_a_transport_stream_is_video() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    // A two-byte character straddles the end of the sample.
+    std::fs::write(files.join("main.ts"), format!("{}ş", "x".repeat(1023))).unwrap();
+    std::fs::write(files.join("empty.mts"), b"").unwrap();
+    let mut packet = [0xff; 188];
+    packet[..4].copy_from_slice(&[0x47, 0x40, 0x00, 0x10]);
+    std::fs::write(files.join("tv.ts"), packet.repeat(8)).unwrap();
+    let get = |path: &str| {
+        authenticated(Method::GET, path, &session)
+            .body(Body::empty())
+            .unwrap()
+    };
+    for (name, text) in [("main.ts", true), ("empty.mts", true), ("tv.ts", false)] {
+        let entry = fixture
+            .send(get(&format!("/api/files/stat?path=/home/{name}")))
+            .await;
+        let entry = json_body(entry).await;
+        let mime = entry["mime"].as_str().unwrap();
+        assert_eq!(mime == "text/plain", text, "{name}: {mime}");
+        assert_eq!(mime.starts_with("video/"), !text, "{name}: {mime}");
+        if text {
+            assert_eq!(entry["hasThumbnail"], false);
+        }
+        let raw = fixture
+            .send(get(&format!(
+                "/api/files/raw?path=/home/{name}&mk={}",
+                session.media
+            )))
+            .await;
+        let sent = raw.headers()[header::CONTENT_TYPE].to_str().unwrap();
+        assert_eq!(sent == "text/plain; charset=utf-8", text, "{name}: {sent}");
+    }
+}
+
+#[tokio::test]
+async fn zip_stores_media_and_deflates_text() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    std::fs::write(files.join("clip.MP4"), vec![b'v'; 50_000]).unwrap();
+    std::fs::write(files.join("log.txt"), vec![b't'; 50_000]).unwrap();
+    let size = async |name: &str| {
+        let response = fixture
+            .send(
+                authenticated(
+                    Method::GET,
+                    &format!("/api/files/zip?paths=/home/{name}&mk={}", session.media),
+                    &session,
+                )
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), 1 << 20).await.unwrap().len()
+    };
+    assert!(size("clip.MP4").await > 50_000);
+    assert!(size("log.txt").await < 5_000);
+}
+
+#[tokio::test]
+async fn replacing_a_file_with_the_same_size_and_time_changes_its_version() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let write = |name: &str, bytes: &[u8]| {
+        std::fs::write(files.join(name), bytes).unwrap();
+        let file = std::fs::File::options()
+            .write(true)
+            .open(files.join(name))
+            .unwrap();
+        file.set_modified(time).unwrap();
+    };
+    let stat = async || {
+        let response = fixture
+            .send(
+                authenticated(
+                    Method::GET,
+                    "/api/files/stat?path=/home/photo.png",
+                    &session,
+                )
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await;
+        json_body(response).await
+    };
+    write("photo.png", b"old");
+    let old = stat().await;
+    write("new.png", b"new");
+    std::fs::rename(files.join("new.png"), files.join("photo.png")).unwrap();
+    let new = stat().await;
+    assert_eq!(old["modified"], new["modified"]);
+    assert_eq!(old["size"], new["size"]);
+    assert_ne!(old["version"], new["version"]);
 }

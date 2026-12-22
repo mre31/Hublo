@@ -246,6 +246,8 @@ export type FileEntry = {
   kind: 'dir' | 'file';
   size: number;
   modified: string;
+  /** Changes whenever the file does, even if size and time stay the same. The mock omits it. */
+  version?: string;
   mime: string | null;
   hasThumbnail: boolean;
   childCount: number | null;

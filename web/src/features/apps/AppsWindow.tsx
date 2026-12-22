@@ -468,7 +468,8 @@ export const AppsWindow: React.FC = () => {
           ) : (
             <div className="space-y-2.5">
               {containers.map((c) => {
-                const isRunning = c.state === 'running';
+                // A crash-looping or paused container cannot be started, only stopped or restarted.
+                const canStop = c.state === 'running' || c.state === 'restarting' || c.state === 'paused';
                 const busy = busyContainer === c.id;
                 const update = updateByName.get(c.name);
                 const job = update?.job ?? null;
@@ -549,7 +550,7 @@ export const AppsWindow: React.FC = () => {
                           {t('apps.updateAction')}
                         </button>
                       )}
-                      {!isRunning ? (
+                      {!canStop ? (
                         <button
                           type="button"
                           disabled={busy}

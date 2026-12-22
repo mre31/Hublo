@@ -64,17 +64,23 @@ export const App: React.FC = () => {
   });
 
   // 2. Current user
+  const checkSession = setupStatus?.needsSetup !== true && hasSessionKey();
   const {
     data: user,
-    isLoading: loadingMe,
+    isPending: mePending,
+    failureCount: meFailures,
     isError: meError,
     error: meErrObj,
   } = useQuery({
     queryKey: ['me'],
     queryFn: api.me,
     // Runs alongside setup-status instead of after it: one round trip less before first paint.
-    enabled: setupStatus?.needsSetup !== true && hasSessionKey(),
-    retry: false,
+    enabled: checkSession,
+    // Only a 4xx says something about the session. A restarting server or a dropped connection
+    // says nothing, so keep asking instead of showing the login screen to a signed-in user.
+    retry: (_count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 5000),
+    networkMode: 'always',
     staleTime: Infinity,
   });
 
@@ -177,11 +183,16 @@ export const App: React.FC = () => {
   const hasActiveWindow = location.pathname !== '/';
 
   // Initial loading splash
-  if (loadingSetup || (setupStatus?.needsSetup === false && loadingMe)) {
+  if (loadingSetup || (checkSession && mePending)) {
     return (
       <div className="min-h-dvh w-full flex items-center justify-center bg-[#08090c]">
         <WallpaperBackdrop wallpaper={activeWallpaper} dimmed />
         <div className="relative z-10 h-9 w-9 rounded-full border-2 border-white/15 border-t-[var(--accent)] animate-spin" />
+        {meFailures >= 2 && (
+          <p role="status" className="absolute z-10 mt-24 text-[0.8125rem] text-white/70">
+            {translate(lang, 'auth.reconnecting')}
+          </p>
+        )}
       </div>
     );
   }
