@@ -252,12 +252,12 @@ export function getFileRawUrl(path: string, download = false): string {
   return `/api/files/raw?path=${encodeURIComponent(path)}&download=${download ? 1 : 0}${mediaParam()}`;
 }
 
-/** `version` must change with the file: the browser keeps the image without asking again. */
-export function getFileThumbnailUrl(path: string, version: string, size = 256): string | null {
+/** With a `version`, which must change with the file, the browser keeps the image without asking again. */
+export function getFileThumbnailUrl(path: string, version?: string, size = 256): string | null {
   if (mock) {
     return mock.getMockThumbnailUrl(path);
   }
-  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}&v=${encodeURIComponent(version)}${mediaParam()}`;
+  return `/api/files/thumbnail?path=${encodeURIComponent(path)}&size=${size}${version ? `&v=${encodeURIComponent(version)}` : ''}${mediaParam()}`;
 }
 
 function zipPath(paths: string[]): string {

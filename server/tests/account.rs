@@ -1118,3 +1118,41 @@ async fn zip_stores_media_and_deflates_text() {
     assert!(size("clip.MP4").await > 50_000);
     assert!(size("log.txt").await < 5_000);
 }
+
+#[tokio::test]
+async fn replacing_a_file_with_the_same_size_and_time_changes_its_version() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let write = |name: &str, bytes: &[u8]| {
+        std::fs::write(files.join(name), bytes).unwrap();
+        let file = std::fs::File::options()
+            .write(true)
+            .open(files.join(name))
+            .unwrap();
+        file.set_modified(time).unwrap();
+    };
+    let stat = async || {
+        let response = fixture
+            .send(
+                authenticated(
+                    Method::GET,
+                    "/api/files/stat?path=/home/photo.png",
+                    &session,
+                )
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await;
+        json_body(response).await
+    };
+    write("photo.png", b"old");
+    let old = stat().await;
+    write("new.png", b"new");
+    std::fs::rename(files.join("new.png"), files.join("photo.png")).unwrap();
+    let new = stat().await;
+    assert_eq!(old["modified"], new["modified"]);
+    assert_eq!(old["size"], new["size"]);
+    assert_ne!(old["version"], new["version"]);
+}

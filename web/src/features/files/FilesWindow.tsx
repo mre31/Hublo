@@ -1538,7 +1538,7 @@ const FileItem = React.memo(function FileItem({
   } : undefined;
 
   if (grid) {
-    const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, `${entry.modified}-${entry.size}`) : null;
+    const thumbUrl = entry.hasThumbnail ? getFileThumbnailUrl(entry.path, entry.version) : null;
     const isVid = isPreviewableVideo(entry.name, entry.mime);
     return (
       <div

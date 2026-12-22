@@ -145,6 +145,7 @@ type FileEntry = {
   size: number                      // dirs: 0
   modified: string
   mime: string | null               // guessed from extension
+  version: string                   // changes with the file, even if size and time stay the same
   hasThumbnail: boolean             // true for images/videos the server can thumbnail
   childCount: number | null         // dirs only; null in list/search/recent results (not counted there) or if unreadable
 }
@@ -261,7 +262,7 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | GET | `/api/files/list?path=&showHidden=false` | | `{ path: string; entries: FileEntry[] }` (dirs first, then name, natural sort) |
 | GET | `/api/files/stat?path=` | | `FileEntry` |
 | GET | `/api/files/raw?path=&download=0\|1` | | file bytes with **HTTP Range support** and `ETag` (`304` on a matching `If-None-Match`), sandbox and attachment rules below |
-| GET | `/api/files/thumbnail?path=&size=256` | | `image/webp`; cached on disk under data dir; `404` if not thumbnailable. Carries an `ETag`; with `&v=<anything that changes with the file>` the browser may keep it for 7 days without asking |
+| GET | `/api/files/thumbnail?path=&size=256` | | `image/webp`; cached on disk under data dir; `404` if not thumbnailable. Carries an `ETag`; with `&v=<FileEntry.version>` the browser may keep it for 7 days without asking |
 | GET | `/api/files/zip?paths=a&paths=b[&check=1]` | | streamed ZIP download of directories and files, or `413 zip_limit` / `503 zip_busy`; `check=1` only runs the checks and answers 204 |
 | POST | `/api/files/upload?path=<dir>` | multipart, one or more `file` parts; filename may include sub-paths (`a/b.txt`) for folder upload | `FileEntry[]`; name collision → `name (1).ext` |
 | POST | `/api/files/mkdir` | `{ path }` (full virtual path of new dir) | `FileEntry` |

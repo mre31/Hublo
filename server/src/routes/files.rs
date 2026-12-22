@@ -83,6 +83,7 @@ struct FileEntry {
     kind: &'static str,
     size: u64,
     modified: String,
+    version: String,
     mime: Option<String>,
     has_thumbnail: bool,
     child_count: Option<usize>,
@@ -323,6 +324,18 @@ fn video_format(path: &FsPath) -> Option<&'static str> {
     }
 }
 
+/// Names one version of a file. The inode tells an atomic replacement apart even when the new file
+/// has the same size and time, which filesystems with coarse timestamps make possible.
+fn file_version(meta: &fs::Metadata) -> String {
+    format!(
+        "{:x}-{:x}-{:x}-{:x}",
+        meta.ino(),
+        meta.len(),
+        meta.mtime(),
+        meta.mtime_nsec()
+    )
+}
+
 /// `.ts` and `.mts` name both TypeScript sources and MPEG transport streams. Only a look at the
 /// content tells them apart; a transport stream is full of bytes that are not UTF-8 text.
 fn is_script(node: &Node, name: &str) -> bool {
@@ -380,6 +393,7 @@ fn entry_with(node: &Node, path: &VirtualPath, video: bool, count_children: bool
         kind: if dir { "dir" } else { "file" },
         size: if dir { 0 } else { node.metadata.len() },
         modified,
+        version: file_version(&node.metadata),
         mime: mime.map(|mime| mime.to_string()),
         has_thumbnail,
         child_count: if dir && count_children {
@@ -612,13 +626,7 @@ async fn raw(
     let (file, mime, size, etag, modified) = blocking(move || {
         let node = location.open()?.resolve(&file_path)?;
         let meta = &node.metadata;
-        let etag = format!(
-            "\"{:x}-{:x}-{:x}-{:x}\"",
-            meta.ino(),
-            meta.len(),
-            meta.mtime(),
-            meta.mtime_nsec()
-        );
+        let etag = format!("\"{}\"", file_version(meta));
         let modified = chrono::DateTime::from_timestamp(meta.mtime(), 0)
             .map(|time| time.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
         let mime = file_mime(&node, file_path.name());
