@@ -328,6 +328,11 @@ const tr = {
   'usage.noDisks': 'Disk bulunamadı.',
   'usage.noInterfaces': 'Ağ arayüzü bulunamadı.',
   'usage.noAddress': 'IP adresi yok',
+  'usage.swap': 'Takas (swap)',
+  'usage.swapHint': 'Diskteki takas alanı',
+  'usage.zram': 'Zram',
+  'usage.zramHint': 'RAM’de sıkıştırılmış takas',
+  'usage.zramRam': 'Sıkıştırılmış takas, RAM’de {value} kaplıyor',
   'usage.sinceBoot': 'Açılıştan beri ↓ {down} · ↑ {up}',
 
   // Terminal
@@ -772,6 +777,11 @@ const en: Record<TranslationKey, string> = {
   'usage.noDisks': 'No disks found.',
   'usage.noInterfaces': 'No network interfaces found.',
   'usage.noAddress': 'No IP address',
+  'usage.swap': 'Swap',
+  'usage.swapHint': 'Swap space on disk',
+  'usage.zram': 'Zram',
+  'usage.zramHint': 'Compressed swap in RAM',
+  'usage.zramRam': 'Compressed swap, takes {value} of RAM',
   'usage.sinceBoot': 'Since boot ↓ {down} · ↑ {up}',
 
   // Terminal

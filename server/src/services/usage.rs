@@ -21,7 +21,7 @@ use crate::services::{
 pub struct Usage {
     ts: DateTime<Utc>,
     cpu: Cpu,
-    memory: Capacity,
+    memory: Memory,
     storage: Storage,
     network: Network,
     gpu: Option<Gpu>,
@@ -36,9 +36,36 @@ struct Cpu {
 }
 
 #[derive(Clone, Serialize)]
+struct Memory {
+    used: u64,
+    total: u64,
+    #[serde(flatten)]
+    swap: SwapUsage,
+}
+
+/// Active swap, split by where the pages end up. `None` means no such device is active.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+struct SwapUsage {
+    /// Swap files and partitions on a disk.
+    swap: Option<Capacity>,
+    /// Compressed swap that itself lives in RAM.
+    zram: Option<Zram>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 struct Capacity {
     used: u64,
     total: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Zram {
+    /// Uncompressed size of the pages stored.
+    used: u64,
+    total: u64,
+    /// RAM taken by the compressed pages.
+    ram_used: Option<u64>,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -145,9 +172,10 @@ impl Sampler {
                 threads: self.system.cpus().len(),
                 temperature_c,
             },
-            memory: Capacity {
+            memory: Memory {
                 used: self.system.used_memory(),
                 total: self.system.total_memory(),
+                swap: swap_usage(),
             },
             storage: self.storage(),
             network,
@@ -372,6 +400,98 @@ fn amd_gpu() -> Option<Gpu> {
     })
 }
 
+fn swap_usage() -> SwapUsage {
+    // Missing on kernels built without swap support.
+    let table = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
+    parse_swaps(&table, |device| {
+        std::fs::read_to_string(format!("/sys/block/{device}/mm_stat")).ok()
+    })
+}
+
+/// Reads `/proc/swaps`, whose sizes are in KiB. `mm_stat` returns that file for a zram device.
+fn parse_swaps(table: &str, mm_stat: impl Fn(&str) -> Option<String>) -> SwapUsage {
+    let mut usage = SwapUsage::default();
+    for line in table.lines().skip(1) {
+        // Whitespace inside a path is escaped, so the columns are safe to split.
+        let mut fields = line.split_whitespace();
+        let Some(path) = fields.next() else { continue };
+        let mut bytes = fields
+            .skip(1)
+            .map_while(|field| field.parse::<u64>().ok()?.checked_mul(1024));
+        let (Some(total), Some(used)) = (bytes.next(), bytes.next()) else {
+            continue;
+        };
+        let zram = path
+            .strip_prefix("/dev/")
+            .filter(|device| device.starts_with("zram"));
+        if let Some(device) = zram {
+            // Third column: memory allocated for the compressed data, allocator overhead included.
+            let ram_used = mm_stat(device)
+                .and_then(|stat| stat.split_whitespace().nth(2)?.parse::<u64>().ok());
+            let first = usage.zram.is_none();
+            let sum = usage.zram.get_or_insert_default();
+            sum.used += used;
+            sum.total += total;
+            // One unreadable device would make the sum too low, so report nothing instead.
+            sum.ram_used = if first {
+                ram_used
+            } else {
+                sum.ram_used.zip(ram_used).map(|(a, b)| a + b)
+            };
+        } else {
+            let sum = usage.swap.get_or_insert_default();
+            sum.used += used;
+            sum.total += total;
+        }
+    }
+    usage
+}
+
 fn sys_number(path: &Path) -> Option<u64> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n";
+
+    #[test]
+    fn swaps_are_split_into_disk_and_zram() {
+        let table = format!(
+            "{HEADER}/swap/swap\\040file                      file\t\t100\t\t0\t\t10\n\
+             /dev/sda2                               partition\t50\t\t5\t\t-2\n\
+             /dev/zram0                              partition\t200\t\t40\t\t200\n\
+             /dev/zram1                              partition\t200\t\t20\t\t200\n"
+        );
+        let stat = |device: &str| {
+            let ram = if device == "zram0" { 8000 } else { 4000 };
+            Some(format!("40960 7000 {ram} 0 9000 1 2 3 4\n"))
+        };
+        assert_eq!(
+            parse_swaps(&table, stat),
+            SwapUsage {
+                swap: Some(Capacity {
+                    used: 5 * 1024,
+                    total: 150 * 1024,
+                }),
+                zram: Some(Zram {
+                    used: 60 * 1024,
+                    total: 400 * 1024,
+                    ram_used: Some(12000),
+                }),
+            }
+        );
+        let partial = parse_swaps(&table, |device| {
+            (device == "zram1").then(|| stat(device)).flatten()
+        });
+        assert_eq!(partial.zram.unwrap().ram_used, None);
+    }
+
+    #[test]
+    fn no_active_swap_reports_nothing() {
+        assert_eq!(parse_swaps(HEADER, |_| None), SwapUsage::default());
+        assert_eq!(parse_swaps("", |_| None), SwapUsage::default());
+    }
 }

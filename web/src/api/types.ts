@@ -77,6 +77,10 @@ export type Usage = {
   memory: {
     used: number;
     total: number;
+    /** Swap files and partitions on a disk; null when none is active. */
+    swap: null | { used: number; total: number };
+    /** Compressed swap in RAM. `used` is the size before compression, `ramUsed` after. */
+    zram: null | { used: number; total: number; ramUsed: number | null };
   };
   storage: {
     used: number;

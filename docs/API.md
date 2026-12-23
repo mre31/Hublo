@@ -53,7 +53,14 @@ type SystemInfo = {
 type Usage = {
   ts: string
   cpu: { percent: number; threads: number; temperatureC: number | null }
-  memory: { used: number; total: number }
+  memory: {
+    used: number; total: number
+    swap: null | { used: number; total: number }  // files and partitions on disk; null if none is active
+    zram: null | {                                // compressed swap in RAM; null if none is active
+      used: number; total: number                 // before compression
+      ramUsed: number | null                      // RAM the compressed pages take
+    }
+  }
   storage: {                                      // sum of real (non-virtual) mounted filesystems, deduped by device
     used: number; total: number
     disks: { mountpoint: string; device: string; filesystem: string; used: number; total: number }[]

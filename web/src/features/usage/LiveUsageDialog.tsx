@@ -14,7 +14,7 @@ import { useI18n } from '../../i18n';
 import { formatBytesCompact, formatRate } from '../../lib/format';
 import { barColor } from '../../lib/level';
 import { ContainerLogsDrawer } from '../apps/ContainerLogsDrawer';
-import { DiskList, InterfaceList } from './UsageDetails';
+import { DiskList, InterfaceList, SwapList } from './UsageDetails';
 import { UsageHistory } from './UsageHistory';
 
 const TABS = ['cpu', 'memory', 'storage', 'network', 'gpu'] as const;
@@ -201,6 +201,7 @@ export const LiveUsageDialog: React.FC = () => {
                 memoryTotal={memTotal}
               />
             )}
+            {activeTab === 'memory' && usage && <SwapList memory={usage.memory} />}
           </div>
 
           {/* Details of the selected metric: disks, interfaces or containers */}
@@ -276,7 +277,7 @@ export const LiveUsageDialog: React.FC = () => {
                               />
                             </div>
                           )}
-                          <span className="min-w-[78px] text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
+                          <span className="min-w-[4.875rem] text-right text-[0.8125rem] text-[var(--text-2)] tabular-nums">
                             {metricDisplay}
                           </span>
                           <div className="relative" onClick={(e) => e.stopPropagation()}>
