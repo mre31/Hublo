@@ -1,9 +1,12 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, HardDrive, Network } from 'lucide-react';
-import { DiskUsage, NetworkInterface } from '../../api/types';
+import { ArrowDown, ArrowUp, HardDrive, MemoryStick, Network } from 'lucide-react';
+import { DiskUsage, NetworkInterface, Usage } from '../../api/types';
 import { useI18n } from '../../i18n';
 import { formatBytesCompact, formatRate } from '../../lib/format';
 import { barColor } from '../../lib/level';
+
+/** Matches the amount and menu columns of the container rows, so every bar lines up. */
+const AMOUNT_WIDTH = 'min-w-[7.375rem]';
 
 const Empty: React.FC<{ text: string }> = ({ text }) => (
   <div className="p-8 text-center text-[0.84375rem] text-[var(--text-2)]">{text}</div>
@@ -41,7 +44,7 @@ export const DiskList: React.FC<{ disks: DiskUsage[] }> = ({ disks }) => {
               style={{ width: `${Math.max(2, pct)}%` }}
             />
           </div>
-          <div className="text-right tabular-nums">
+          <div className={`${AMOUNT_WIDTH} whitespace-nowrap text-right tabular-nums`}>
             <div className="text-[0.8125rem] text-[var(--text-2)]">
               {formatBytesCompact(disk.used)} / {formatBytesCompact(disk.total)}
             </div>
@@ -53,6 +56,62 @@ export const DiskList: React.FC<{ disks: DiskUsage[] }> = ({ disks }) => {
       </div>
     );
   });
+};
+
+/** Active zram and swap; renders nothing on a system without either. */
+export const SwapList: React.FC<{ memory: Usage['memory'] }> = ({ memory }) => {
+  const { t } = useI18n();
+  const { swap, zram } = memory;
+  const rows = [
+    zram && {
+      ...zram,
+      label: t('usage.zram'),
+      hint:
+        zram.used > 0 && zram.ramUsed != null
+          ? t('usage.zramRam', { value: formatBytesCompact(zram.ramUsed) })
+          : t('usage.zramHint'),
+      Icon: MemoryStick,
+    },
+    swap && { ...swap, label: t('usage.swap'), hint: t('usage.swapHint'), Icon: HardDrive },
+  ].filter((row) => row !== null);
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="mt-4 rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] divide-y divide-white/[0.05]">
+      {rows.map(({ label, hint, Icon, used, total }) => {
+        const pct = Math.min(100, Math.round((used / Math.max(1, total)) * 100));
+        return (
+          <div key={label} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <RowIcon>
+                <Icon className="h-3.5 w-3.5" />
+              </RowIcon>
+              <div className="min-w-0">
+                <div className="text-[0.875rem] font-medium text-white/92 truncate">{label}</div>
+                <div className="text-[0.71875rem] text-[var(--text-3)]">{hint}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${barColor(pct)} transition-all duration-500`}
+                  style={{ width: `${used > 0 ? Math.max(2, pct) : 0}%` }}
+                />
+              </div>
+              <div className={`${AMOUNT_WIDTH} whitespace-nowrap text-right tabular-nums`}>
+                <div className="text-[0.8125rem] text-[var(--text-2)]">
+                  {formatBytesCompact(used)} / {formatBytesCompact(total)}
+                </div>
+                <div className="text-[0.71875rem] text-[var(--text-3)]">
+                  {t('widget.left', { value: formatBytesCompact(Math.max(0, total - used)) })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 };
 
 export const InterfaceList: React.FC<{ interfaces: NetworkInterface[] }> = ({ interfaces }) => {

@@ -841,6 +841,12 @@ class MockDatabase {
       memory: {
         used: memUsed,
         total: memTotal,
+        swap: { used: 312 * 1024 ** 2, total: 8 * 1024 ** 3 },
+        zram: {
+          used: Math.round((2.6 + wave2 * 0.2) * 1024 ** 3),
+          total: 16 * 1024 ** 3,
+          ramUsed: Math.round((0.72 + wave2 * 0.05) * 1024 ** 3),
+        },
       },
       storage: {
         used: storageUsed,

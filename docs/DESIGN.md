@@ -97,6 +97,8 @@ and border opacity; `fontScale` scales root font size.
   thin progress bar (accent). Cards have `--surface-1`, radius 18px.
 - Below: list of apps/containers with icon, name, usage bar + value, `…` menu.
   Live updating via WebSocket.
+- Memory tab: active zram and swap get their own rows above the containers. The desktop
+  memory widget does not show them.
 
 ### Apps window
 - Grid of the user's apps (same tiles as desktop) with edit mode (jiggle-free: show
