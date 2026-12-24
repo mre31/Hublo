@@ -1122,14 +1122,15 @@ async fn rename(
     paths::upload_parts(&data.new_name)?;
     let _guard = state.0.file_changes.lock().await;
     let (loc, path) = locate(&state, &data.path).await?;
+    let old_path = path.to_string();
     let video = state.0.ffmpeg.is_some();
-    blocking(move || {
+    let renamed = blocking(move || {
         let root = loc.open()?;
         let node = root.resolve(&path)?;
         let (parent_path, leaf) = path.leaf()?;
         let parent = root.resolve(&parent_path)?;
         if leaf == data.new_name {
-            return Ok(Json(entry(&node, &path, video)));
+            return Ok(entry(&node, &path, video));
         }
         no_mounts(&node)?;
         paths::rename(
@@ -1139,9 +1140,16 @@ async fn rename(
             OsStr::new(&data.new_name),
         )?;
         // A link can change meaning after relocation. Use the previously validated metadata.
-        Ok(Json(entry(&node, &parent_path.join(&data.new_name), video)))
+        Ok(entry(&node, &parent_path.join(&data.new_name), video))
     })
-    .await
+    .await?;
+    if renamed.kind == "dir" && renamed.path != old_path {
+        // The filesystem rename already succeeded; don't tell the client to retry it.
+        if let Err(error) = rename_favorites(&state, &old_path, &renamed.path).await {
+            tracing::warn!("failed to update favorites after rename: {error:?}");
+        }
+    }
+    Ok(Json(renamed))
 }
 
 async fn resolve_sources(
@@ -1664,6 +1672,26 @@ async fn favorites(State(state): State<AppState>) -> Result<Json<Vec<String>>> {
     })?))
 }
 
+async fn rename_favorites(state: &AppState, old: &str, new: &str) -> Result<()> {
+    let Json(mut paths) = favorites(State(state.clone())).await?;
+    let mut changed = false;
+    for path in &mut paths {
+        if let Some(suffix) = path.strip_prefix(old)
+            && (suffix.is_empty() || suffix.starts_with('/'))
+        {
+            path.replace_range(..old.len(), new);
+            changed = true;
+        }
+    }
+    if changed {
+        // A stale favorite may already point at the destination.
+        let mut seen = HashSet::new();
+        paths.retain(|path| seen.insert(path.clone()));
+        save_favorites(state, &paths).await?;
+    }
+    Ok(())
+}
+
 async fn set_favorites(
     State(state): State<AppState>,
     ApiJson(data): ApiJson<Paths>,
@@ -1685,9 +1713,14 @@ async fn set_favorites(
         }
         favorites.push(normalized);
     }
-    sqlx::query("INSERT INTO favorites (id, paths) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET paths = excluded.paths")
-        .bind(serde_json::to_string(&favorites)?).execute(&state.0.db).await?;
+    save_favorites(&state, &favorites).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn save_favorites(state: &AppState, favorites: &[String]) -> Result<()> {
+    sqlx::query("INSERT INTO favorites (id, paths) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET paths = excluded.paths")
+        .bind(serde_json::to_string(favorites)?).execute(&state.0.db).await?;
+    Ok(())
 }
 
 async fn content(
