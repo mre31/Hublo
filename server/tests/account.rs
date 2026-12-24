@@ -828,6 +828,49 @@ async fn wrong_current_password_keeps_the_session() {
 }
 
 #[tokio::test]
+async fn folder_rename_updates_favorites() {
+    let fixture = Fixture::new(|_| {}).await;
+    let session = fixture.setup().await;
+    let files = fixture.data().join("files");
+    std::fs::create_dir_all(files.join("Reports/2026")).unwrap();
+    std::fs::create_dir(files.join("Reports-old")).unwrap();
+    let send = |method: Method, path: &str, body: Value| {
+        authenticated(method, path, &session)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let favorites = "/api/files/favorites";
+    let paths = json!(["/home/Reports", "/home/Reports-old", "/home/Reports/2026"]);
+    let saved = fixture
+        .send(send(Method::PUT, favorites, json!({"paths": paths})))
+        .await;
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+
+    let rename = |name: &str| {
+        send(
+            Method::POST,
+            "/api/files/rename",
+            json!({"path": "/home/Reports", "newName": name}),
+        )
+    };
+    let read = || fixture.send(send(Method::GET, favorites, Value::Null));
+    assert_eq!(
+        fixture.send(rename("Reports-old")).await.status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(json_body(read().await).await, paths);
+    assert_eq!(
+        fixture.send(rename("Archive")).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        json_body(read().await).await,
+        json!(["/home/Archive", "/home/Reports-old", "/home/Archive/2026"])
+    );
+}
+
+#[tokio::test]
 async fn trash_stays_on_the_filesystem_of_the_item() {
     let Ok(drive) = tempfile::tempdir_in("/dev/shm") else {
         return;
