@@ -195,9 +195,12 @@ export const FilesWindow: React.FC = () => {
   });
 
   const searchListing = useQuery({
-    queryKey: ['file-search', currentPath, debouncedSearch],
+    queryKey: ['file-search', currentPath, debouncedSearch, showHidden],
     queryFn: ({ signal }) =>
-      api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home', signal),
+      api.fileSearch(debouncedSearch, currentPath.split('/').slice(0, 2).join('/') || '/home', {
+        signal,
+        showHidden,
+      }),
     enabled: view === 'dir' && debouncedSearch.length > 0,
   });
 

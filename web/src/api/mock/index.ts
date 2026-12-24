@@ -339,7 +339,7 @@ export async function mockRequest<T>(
     const q = sp.get('q') || '';
     const p = sp.get('path') || '/home';
     const limit = Number(sp.get('limit') || 200);
-    return mockDb.searchFiles(q, p, limit) as T;
+    return mockDb.searchFiles(q, p, limit, sp.get('showHidden') === 'true') as T;
   }
   if (method === 'GET' && pathname === '/files/recents') {
     return mockDb.getRecents() as T;

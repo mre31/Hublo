@@ -1155,13 +1155,14 @@ class MockDatabase {
     return created;
   }
 
-  searchFiles(q: string, rootPath = '/home', limit = 200): FileEntry[] {
+  searchFiles(q: string, rootPath = '/home', limit = 200, showHidden = false): FileEntry[] {
     const lower = q.trim().toLowerCase();
     if (!lower) return [];
     const prefix = rootPath.replace(/\/+$/, '') + '/';
     const results: FileEntry[] = [];
     for (const [p, node] of this.files.entries()) {
       if (!p.startsWith(prefix)) continue;
+      if (!showHidden && p.includes('/.', prefix.length - 1)) continue;
       if (node.entry.name.toLowerCase().includes(lower)) {
         results.push({ ...node.entry });
         if (results.length >= limit) break;
