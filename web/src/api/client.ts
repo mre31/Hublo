@@ -521,10 +521,14 @@ export const api = {
   fileTrashRestore: (ids: string[]) => request<void>('POST', '/files/trash/restore', { ids }),
   fileTrashDelete: (ids?: string[]) =>
     request<void>('DELETE', '/files/trash', ids ? { ids } : {}),
-  fileSearch: (q: string, path = '/home', signal?: AbortSignal, limit = 200) =>
+  fileSearch: (
+    q: string,
+    path = '/home',
+    { signal, limit = 200, showHidden = false }: { signal?: AbortSignal; limit?: number; showHidden?: boolean } = {},
+  ) =>
     request<FileEntry[]>(
       'GET',
-      `/files/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(path)}&limit=${limit}`,
+      `/files/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(path)}&limit=${limit}&showHidden=${showHidden}`,
       undefined,
       { signal },
     ),

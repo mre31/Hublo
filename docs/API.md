@@ -280,7 +280,7 @@ When Docker is unreachable, list endpoints return `503 docker_unavailable`.
 | GET | `/api/files/trash` | | `TrashItem[]` |
 | POST | `/api/files/trash/restore` | `{ ids: string[] }` | 204 |
 | DELETE | `/api/files/trash` | `{ ids?: string[] }` (omit = empty all) | 204 |
-| GET | `/api/files/search?q=&path=/home&limit=200` | | `FileEntry[]` (case-insensitive name match, recursive). Stops when the client disconnects |
+| GET | `/api/files/search?q=&path=/home&limit=200&showHidden=false` | | `FileEntry[]` (case-insensitive name match, recursive). Stops when the client disconnects |
 | GET | `/api/files/recents` | | `FileEntry[]` (last 50 opened/uploaded via Hublo) |
 | GET | `/api/files/favorites` | | `string[]` (virtual dir paths) |
 | PUT | `/api/files/favorites` | `{ paths: string[] }` | 204 |
