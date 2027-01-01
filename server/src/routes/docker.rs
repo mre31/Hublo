@@ -17,7 +17,10 @@ use bollard::{
     API_DEFAULT_VERSION, Docker,
     container::LogOutput,
     errors::Error,
-    models::{ContainerCpuStats, ContainerSummaryStateEnum as DockerState, PortSummaryTypeEnum},
+    models::{
+        ContainerCpuStats, ContainerSummaryStateEnum as DockerState, PortSummary,
+        PortSummaryTypeEnum,
+    },
     query_parameters::{ListContainersOptionsBuilder, LogsOptionsBuilder, StatsOptionsBuilder},
 };
 use futures_util::{StreamExt, stream};
@@ -45,7 +48,7 @@ struct Container {
     compose_project: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize, PartialEq)]
 struct Port {
     private: u16,
     public: Option<u16>,
@@ -192,6 +195,36 @@ pub(super) fn container_name(names: &Option<Vec<String>>, id: &str) -> String {
         .unwrap_or_else(|| id.to_owned())
 }
 
+/// Docker lists a published port once per host address (IPv4 and IPv6); those rows look the same here.
+fn distinct_ports(summaries: Vec<PortSummary>) -> Vec<Port> {
+    let mut ports: Vec<Port> = summaries
+        .into_iter()
+        .filter_map(|port| {
+            let protocol = match port.typ? {
+                PortSummaryTypeEnum::TCP => "tcp",
+                PortSummaryTypeEnum::UDP => "udp",
+                _ => return None,
+            };
+            Some(Port {
+                private: port.private_port,
+                public: port.public_port,
+                protocol,
+            })
+        })
+        .collect();
+    // Published ports first: the UI shortens long lists.
+    ports.sort_unstable_by_key(|port| {
+        (
+            port.public.is_none(),
+            port.private,
+            port.public,
+            port.protocol,
+        )
+    });
+    ports.dedup();
+    ports
+}
+
 async fn containers(State(state): State<AppState>) -> Result<Json<Vec<Container>>> {
     let docker = state.0.docker.quick().await?;
     let summaries = docker
@@ -215,23 +248,7 @@ async fn containers(State(state): State<AppState>) -> Result<Json<Vec<Container>
                 Some(DockerState::DEAD | DockerState::REMOVING) => "dead",
                 _ => "created",
             };
-            let ports = entry
-                .ports
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|port| {
-                    let protocol = match port.typ? {
-                        PortSummaryTypeEnum::TCP => "tcp",
-                        PortSummaryTypeEnum::UDP => "udp",
-                        _ => return None,
-                    };
-                    Some(Port {
-                        private: port.private_port,
-                        public: port.public_port,
-                        protocol,
-                    })
-                })
-                .collect();
+            let ports = distinct_ports(entry.ports.unwrap_or_default());
             Some(Container {
                 id,
                 name,
@@ -503,6 +520,36 @@ mod tests {
         io::{AsyncReadExt, AsyncWriteExt},
         net::UnixListener,
     };
+
+    #[test]
+    fn ports_published_on_ipv4_and_ipv6_are_listed_once() {
+        let summary = |ip: Option<&str>, private, public, typ| PortSummary {
+            ip: ip.map(str::to_owned),
+            private_port: private,
+            public_port: public,
+            typ: Some(typ),
+        };
+        let ports = distinct_ports(vec![
+            summary(None, 80, None, PortSummaryTypeEnum::TCP),
+            summary(Some("0.0.0.0"), 6881, Some(6881), PortSummaryTypeEnum::TCP),
+            summary(Some("0.0.0.0"), 6881, Some(6881), PortSummaryTypeEnum::UDP),
+            summary(Some("::"), 6881, Some(6881), PortSummaryTypeEnum::TCP),
+            summary(Some("::"), 6881, Some(6881), PortSummaryTypeEnum::UDP),
+        ]);
+        let port = |private, public, protocol| Port {
+            private,
+            public,
+            protocol,
+        };
+        assert_eq!(
+            ports,
+            [
+                port(6881, Some(6881), "tcp"),
+                port(6881, Some(6881), "udp"),
+                port(80, None, "tcp"),
+            ]
+        );
+    }
 
     /// Behaves like Docker 26: API versions above 1.45 are rejected.
     async fn old_daemon(listener: UnixListener) {

@@ -343,7 +343,7 @@ class MockDatabase {
   };
 
   /** Containers whose registry image moved on; the mock "pulls" them after a short delay. */
-  outdated = new Set(['jellyfin', 'immich-server']);
+  outdated = new Set(['jellyfin', 'immich-server', 'media-stack-qbittorrent-1']);
   updateJobs = new Map<string, { step: 'pulling' | 'recreating'; startedAt: number }>();
   updatesCheckedAt: string | null = '2026-12-09T05:00:00Z';
 
@@ -448,6 +448,22 @@ class MockDatabase {
       status: 'Exited (0) 3 hours ago',
       ports: [{ private: 8384, public: 8384, protocol: 'tcp' }],
       createdAt: '2026-11-04T12:10:00Z',
+    },
+    {
+      id: 'c1a9f009',
+      name: 'media-stack-qbittorrent-1',
+      image: 'lscr.io/linuxserver/qbittorrent:latest',
+      composeProject: 'media-stack',
+      state: 'running',
+      status: 'Up 57 seconds (health: starting)',
+      ports: [
+        { private: 6881, public: 6881, protocol: 'tcp' },
+        { private: 6881, public: 6881, protocol: 'udp' },
+        { private: 8080, public: 8080, protocol: 'tcp' },
+        { private: 8999, public: 8999, protocol: 'tcp' },
+        { private: 9000, public: null, protocol: 'tcp' },
+      ],
+      createdAt: '2026-11-06T09:00:00Z',
     },
   ];
 
