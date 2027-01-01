@@ -27,7 +27,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { ApiError, App, AppStatus, Container, ImageUpdateItem } from '../../api/types';
+import { ApiError, App, AppStatus, Container, ContainerPort, ImageUpdateItem } from '../../api/types';
 import { AppIconView } from '../../components/icons/AppIconView';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { WindowFrame } from '../../components/ui/WindowFrame';
@@ -52,6 +52,12 @@ const updateErrorKey = (code: string): TranslationKey => {
       return 'apps.updateFailed.recreate_failed';
   }
 };
+
+/** More than this would squeeze the container's name; the rest is behind a "+N" tooltip. */
+const MAX_VISIBLE_PORTS = 3;
+
+const portLabel = (p: ContainerPort) =>
+  `${p.public ? `${p.public}→${p.private}` : p.private}/${p.protocol}`;
 
 const SortableAppTile: React.FC<{
   app: App;
@@ -226,6 +232,12 @@ export const AppsWindow: React.FC = () => {
   const availableUpdates = (imageUpdates?.items ?? []).filter(
     (item) => item.status === 'available' && containers.some((c) => c.name === item.name),
   ).length;
+  const updatable = containers.filter((c) => {
+    const item = updateByName.get(c.name);
+    return item?.status === 'available' && item.job?.state !== 'running';
+  });
+  const [confirmUpdateAll, setConfirmUpdateAll] = useState(false);
+  const [queueingAll, setQueueingAll] = useState(false);
 
   // A finished update replaces the container, so the list and stats must be read again.
   const runningUpdates = (imageUpdates?.items ?? []).filter((item) => item.job?.state === 'running').length;
@@ -248,6 +260,19 @@ export const AppsWindow: React.FC = () => {
     } catch {
       pushToast({ kind: 'error', title: t('common.error') });
     }
+  };
+
+  // The server queues these and works through them one at a time.
+  const handleUpdateAll = async () => {
+    setConfirmUpdateAll(false);
+    setQueueingAll(true);
+    const results = await Promise.allSettled(updatable.map((c) => api.dockerUpdateContainer(c.id)));
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (failed > 0) {
+      pushToast({ kind: 'error', title: t('apps.updateAllFailed', { count: failed }) });
+    }
+    await qc.invalidateQueries({ queryKey: ['docker-updates'] });
+    setQueueingAll(false);
   };
 
   const handleCheckUpdates = async () => {
@@ -360,6 +385,18 @@ export const AppsWindow: React.FC = () => {
                 )}
               </button>
             </div>
+
+            {tab === 'containers' && !dockerUnavailable && updatable.length > 0 && (
+              <button
+                type="button"
+                disabled={queueingAll}
+                onClick={() => setConfirmUpdateAll(true)}
+                className="flex items-center gap-2 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/20 px-4 py-2 text-[0.84375rem] font-medium text-amber-200 cursor-pointer transition-colors disabled:opacity-60"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                {t('apps.updateAll')} ({updatable.length})
+              </button>
+            )}
 
             {tab === 'containers' && !dockerUnavailable && (
               <button
@@ -486,18 +523,20 @@ export const AppsWindow: React.FC = () => {
                 return (
                   <div
                     key={c.id}
-                    className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 rounded-[20px] bg-white/[0.03] hover:bg-white/[0.055] border border-[var(--border)] px-4 py-3.5 transition-colors"
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[20px] bg-white/[0.03] hover:bg-white/[0.055] border border-[var(--border)] px-4 py-3.5 transition-colors"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-3.5 min-w-0 max-w-full">
                       <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${stateDot}`} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[0.9375rem] font-medium text-white truncate">{c.name}</span>
-                          <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[0.6875rem] text-[var(--text-2)]">
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1">
+                          <span title={c.name} className="text-[0.9375rem] font-medium text-white truncate">
+                            {c.name}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-white/[0.07] px-2 py-0.5 text-[0.6875rem] text-[var(--text-2)]">
                             {c.status}
                           </span>
                           {job?.state === 'running' ? (
-                            <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
+                            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
                               <RefreshCw className="h-3 w-3 animate-spin" />
                               {t(
                                 job.step === 'queued'
@@ -508,12 +547,12 @@ export const AppsWindow: React.FC = () => {
                               )}
                             </span>
                           ) : job?.state === 'failed' ? (
-                            <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[0.6875rem] text-[#ff847b]">
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[0.6875rem] text-[#ff847b]">
                               {t(updateErrorKey(job.error))}
                             </span>
                           ) : (
                             update?.status === 'available' && (
-                              <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
+                              <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.6875rem] text-amber-300">
                                 {t('apps.updateAvailable')}
                               </span>
                             )
@@ -525,69 +564,80 @@ export const AppsWindow: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Ports */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {c.ports.map((p, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded-full bg-black/35 border border-[var(--border)] px-2.5 py-0.5 text-[0.71875rem] text-white/75 tabular-nums"
-                          style={{ fontFamily: 'var(--font-mono)' }}
-                        >
-                          {p.public ? `${p.public}→${p.private}` : p.private}/{p.protocol}
-                        </span>
-                      ))}
-                    </div>
+                    {/* Moves below the name as one block when the row is too narrow for both. */}
+                    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                      {/* Ports */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {c.ports.slice(0, MAX_VISIBLE_PORTS).map((p) => (
+                          <span
+                            key={portLabel(p)}
+                            className="whitespace-nowrap rounded-full bg-black/35 border border-[var(--border)] px-2.5 py-0.5 text-[0.71875rem] text-white/75 tabular-nums"
+                            style={{ fontFamily: 'var(--font-mono)' }}
+                          >
+                            {portLabel(p)}
+                          </span>
+                        ))}
+                        {c.ports.length > MAX_VISIBLE_PORTS && (
+                          <span
+                            title={c.ports.slice(MAX_VISIBLE_PORTS).map(portLabel).join('\n')}
+                            className="rounded-full bg-black/35 border border-[var(--border)] px-2.5 py-0.5 text-[0.71875rem] text-white/75 tabular-nums"
+                          >
+                            +{c.ports.length - MAX_VISIBLE_PORTS}
+                          </span>
+                        )}
+                      </div>
 
-                    {/* Controls */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {update?.status === 'available' && !updating && (
-                        <button
-                          type="button"
-                          onClick={() => setUpdateTarget(c)}
-                          className="flex items-center gap-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 px-3 py-1.5 text-[0.78125rem] font-medium text-amber-200 cursor-pointer transition-colors"
-                        >
-                          <ArrowUpCircle className="h-3.5 w-3.5" />
-                          {t('apps.updateAction')}
-                        </button>
-                      )}
-                      {!canStop ? (
+                      {/* Controls */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {update?.status === 'available' && !updating && (
+                          <button
+                            type="button"
+                            onClick={() => setUpdateTarget(c)}
+                            className="flex items-center gap-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 px-3 py-1.5 text-[0.78125rem] font-medium text-amber-200 cursor-pointer transition-colors"
+                          >
+                            <ArrowUpCircle className="h-3.5 w-3.5" />
+                            {t('apps.updateAction')}
+                          </button>
+                        )}
+                        {!canStop ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleContainerAction(c.id, 'start')}
+                            className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-3 py-1.5 text-[0.78125rem] font-medium text-white cursor-pointer disabled:opacity-50"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            {t('apps.containerStart')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleContainerAction(c.id, 'stop')}
+                            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] hover:text-[#ff847b] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer disabled:opacity-50 transition-colors"
+                          >
+                            <Square className="h-3 w-3 fill-current" />
+                            {t('apps.containerStop')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => handleContainerAction(c.id, 'start')}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:brightness-110 px-3 py-1.5 text-[0.78125rem] font-medium text-white cursor-pointer disabled:opacity-50"
+                          onClick={() => handleContainerAction(c.id, 'restart')}
+                          title={t('apps.containerRestart')}
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-white/85 cursor-pointer disabled:opacity-50"
                         >
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          {t('apps.containerStart')}
+                          <RotateCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
                         </button>
-                      ) : (
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => handleContainerAction(c.id, 'stop')}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--danger-soft)] hover:text-[#ff847b] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer disabled:opacity-50 transition-colors"
+                          onClick={() => setLogsTarget({ id: c.id, name: c.name })}
+                          className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer"
                         >
-                          <Square className="h-3 w-3 fill-current" />
-                          {t('apps.containerStop')}
+                          <TerminalSquare className="h-3.5 w-3.5" />
+                          {t('apps.containerLogs')}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleContainerAction(c.id, 'restart')}
-                        title={t('apps.containerRestart')}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-white/85 cursor-pointer disabled:opacity-50"
-                      >
-                        <RotateCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLogsTarget({ id: c.id, name: c.name })}
-                        className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-3)] px-3 py-1.5 text-[0.78125rem] font-medium text-white/90 cursor-pointer"
-                      >
-                        <TerminalSquare className="h-3.5 w-3.5" />
-                        {t('apps.containerLogs')}
-                      </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -630,6 +680,15 @@ export const AppsWindow: React.FC = () => {
         confirmLabel={t('apps.updateAction')}
         onCancel={() => setUpdateTarget(null)}
         onConfirm={handleUpdate}
+      />
+
+      <ConfirmDialog
+        open={confirmUpdateAll && updatable.length > 0}
+        title={t('apps.updateAllTitle', { count: updatable.length })}
+        description={t('apps.updateAllConfirm', { names: updatable.map((c) => c.name).join(', ') })}
+        confirmLabel={t('apps.updateAll')}
+        onCancel={() => setConfirmUpdateAll(false)}
+        onConfirm={handleUpdateAll}
       />
 
       {/* Container Logs */}
